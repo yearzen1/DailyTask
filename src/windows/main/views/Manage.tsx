@@ -690,17 +690,11 @@ function TypeGroupHeaderRow({
             )}
             aria-expanded={open}
             data-group-collapse={group.type.id}
-            disabled={!group.hasChildren}
             onClick={(event) => {
               event.stopPropagation();
               onToggle();
             }}
-            className={clsx(
-              "grid size-4 shrink-0 place-items-center rounded-[3px] text-[10px]",
-              group.hasChildren
-                ? "text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
-                : "invisible",
-            )}
+            className="grid size-6 shrink-0 place-items-center rounded-[4px] text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-active)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           >
             {open ? "▾" : "▸"}
           </button>
