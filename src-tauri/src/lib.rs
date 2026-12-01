@@ -351,6 +351,28 @@ fn place_widget_menu(
     Ok(())
 }
 
+/// 挂件展开 / 收起：尺寸和位置在同一次主线程调用里落定，
+/// 避免两次 IPC 之间出现一帧「变了尺寸但还没挪位置」的悬空窗口。
+#[tauri::command]
+fn place_widget(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    let window = app
+        .get_webview_window(WIDGET_WINDOW)
+        .ok_or_else(|| "widget window missing".to_string())?;
+    window
+        .set_size(PhysicalSize::new(width, height))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn read_widget_menu(
     state: tauri::State<'_, WidgetMenuState>,
@@ -600,6 +622,7 @@ pub fn run() {
             set_tray_progress,
             set_tray_labels,
             hide_widget,
+            place_widget,
             ensure_widget_menu,
             open_widget_menu,
             place_widget_menu,

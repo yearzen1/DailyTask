@@ -1,11 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, MenuItem } from "@tauri-apps/api/menu";
-import {
-  PhysicalPosition,
-  PhysicalSize,
-  currentMonitor,
-  getCurrentWindow,
-} from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 
 /** 胶囊态：横向小标签；展开态：原挂件尺寸。 */
 export const CAPSULE_WIDTH = 96;
@@ -152,20 +147,24 @@ export function writeSidePreference(side: WidgetSide): void {
 
 /**
  * 把窗口调成胶囊或展开尺寸并贴到指定侧；不传 side 时按当前窗口中心判断。
+ * 尺寸和位置交给 Rust 一次落定，避免两次调用之间出现悬在屏幕外的一帧。
  * 返回实际使用的停靠侧，供调用方持久化。
  */
 export async function applyWidgetLayout(
   collapsed: boolean,
   requestedSide?: WidgetSide,
 ): Promise<WidgetSide | null> {
-  const monitor = await currentMonitor();
+  const appWindow = getCurrentWindow();
+  // 三次读取并行；停靠侧已知时不必再读当前尺寸。
+  const [position, size, monitor] = await Promise.all([
+    appWindow.outerPosition(),
+    requestedSide ? Promise.resolve(null) : appWindow.outerSize(),
+    currentMonitor(),
+  ]);
   if (!monitor) {
     return null;
   }
 
-  const window = getCurrentWindow();
-  const position = await window.outerPosition();
-  const size = await window.outerSize();
   const workArea = monitor.workArea;
   const area: WorkArea = {
     x: workArea.position.x,
@@ -174,7 +173,7 @@ export async function applyWidgetLayout(
     height: workArea.size.height,
   };
   const side =
-    requestedSide ?? nearestSide(position.x, size.width, area);
+    requestedSide ?? nearestSide(position.x, size?.width ?? 0, area);
   const placement = computeWidgetPlacement(
     area,
     monitor.scaleFactor,
@@ -183,10 +182,12 @@ export async function applyWidgetLayout(
     collapsed,
   );
 
-  await window.setSize(
-    new PhysicalSize(placement.width, placement.height),
-  );
-  await window.setPosition(new PhysicalPosition(placement.x, placement.y));
+  await invoke("place_widget", {
+    x: placement.x,
+    y: placement.y,
+    width: placement.width,
+    height: placement.height,
+  });
 
   return side;
 }

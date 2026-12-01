@@ -50,6 +50,8 @@ const TODOS_GROUP_KEY = "__todos";
 /** 展开后等启动稳定再预热；闲置超过这个时间就把菜单窗口还给系统。 */
 const MENU_PREWARM_MS = 1200;
 const MENU_IDLE_MS = 5 * 60 * 1000;
+/** 从胶囊展开后，等落位和首帧稳定再建菜单窗口，别和窗口 resize 抢主线程。 */
+export const MENU_PREWARM_DELAY_MS = 200;
 
 /**
  * 展开态与「今日」页内容一致：日期、完成率、自愿/被迫分项、全部任务、全部到期待办。
@@ -80,6 +82,8 @@ export function Widget() {
   const setStatusRef = useRef(setStatus);
   setStatusRef.current = setStatus;
   const menuIdle = useRef<number | null>(null);
+  const prewarmTimer = useRef<number | null>(null);
+  const transitioning = useRef(false);
 
   const clearMenuIdle = useCallback(() => {
     if (menuIdle.current !== null) {
@@ -113,6 +117,22 @@ export function Widget() {
         console.error("[widget] 预热菜单窗口失败", error);
       });
   }, [armMenuIdle]);
+
+  const cancelPrewarm = useCallback(() => {
+    if (prewarmTimer.current !== null) {
+      window.clearTimeout(prewarmTimer.current);
+      prewarmTimer.current = null;
+    }
+  }, []);
+
+  /** 落位完成后再预热：建窗会占住主线程数百毫秒，不能和 resize 挤在同一帧。 */
+  const schedulePrewarm = useCallback(() => {
+    cancelPrewarm();
+    prewarmTimer.current = window.setTimeout(() => {
+      prewarmTimer.current = null;
+      prewarmMenu();
+    }, MENU_PREWARM_DELAY_MS);
+  }, [cancelPrewarm, prewarmMenu]);
 
   useEffect(() => {
     void getCurrentWindow().setAlwaysOnTop(alwaysOnTop).catch((error: unknown) => {
@@ -150,15 +170,17 @@ export function Widget() {
     if (!collapsed) {
       return;
     }
+    cancelPrewarm();
     recycleMenu();
-  }, [collapsed, recycleMenu]);
+  }, [cancelPrewarm, collapsed, recycleMenu]);
 
   useEffect(
     () => () => {
       clearMenuIdle();
+      cancelPrewarm();
       void destroyWidgetMenu().catch(() => undefined);
     },
-    [clearMenuIdle],
+    [cancelPrewarm, clearMenuIdle],
   );
 
   const toggleGroup = (key: string) => {
@@ -173,26 +195,50 @@ export function Widget() {
     });
   };
 
+  /**
+   * 展开方向先落位再挂载展开内容，收起方向先换回胶囊再缩窗。
+   * 两个方向都只让胶囊经历 resize，避免展开内容被挤在胶囊尺寸里。
+   */
   const setCapsule = (next: boolean) => {
-    writeCollapsedPreference(next);
-    setCollapsed(next);
-    if (next) {
-      // 先立刻收起菜单，随后的 collapsed effect 会销毁窗口。
-      void closeWidgetMenu().catch(() => undefined);
-    } else {
-      prewarmMenu();
+    if (transitioning.current) {
+      return;
     }
-    // 不记住分组折叠：每次从胶囊展开都回到全展开。
-    setCollapsedGroups(new Set());
+    transitioning.current = true;
+    writeCollapsedPreference(next);
+
+    if (next) {
+      // 先换回胶囊，窗口缩小时不会出现被压扁的展开内容。
+      setCollapsed(true);
+      setCollapsedGroups(new Set());
+      cancelPrewarm();
+      // 立刻收起菜单，随后的 collapsed effect 会销毁窗口。
+      void closeWidgetMenu().catch(() => undefined);
+    }
+
     void applyWidgetLayout(next, next ? undefined : side)
       .then((used) => {
         if (used) {
           writeSidePreference(used);
           setSide(used);
         }
+        if (!next) {
+          setCollapsed(false);
+          // 不记住分组折叠：每次从胶囊展开都回到全展开。
+          setCollapsedGroups(new Set());
+          schedulePrewarm();
+        }
       })
       .catch((error: unknown) => {
         console.error("[widget] 调整挂件尺寸失败", error);
+        // 落位失败也要切到目标状态，否则胶囊就点不动了。
+        setCollapsed(next);
+        setCollapsedGroups(new Set());
+        if (!next) {
+          schedulePrewarm();
+        }
+      })
+      .finally(() => {
+        transitioning.current = false;
       });
   };
 
@@ -656,7 +702,13 @@ function WidgetCapsule({
       : "rounded-r-[var(--radius-pill)]";
 
   return (
-    <div className="h-full w-full p-1">
+    // 胶囊固定 88×28 并贴住停靠侧：展开 / 收起时窗口先变尺寸再换内容，
+    // 期间屏幕上只剩它，不能让它跟着窗口一起被撑开。
+    <div
+      className={`flex h-full w-full p-1 ${
+        side === "right" ? "justify-end" : "justify-start"
+      }`}
+    >
       <button
         type="button"
         data-widget-capsule
@@ -669,7 +721,7 @@ function WidgetCapsule({
         onPointerCancel={handlePointerUp}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
-        className={`flex h-full w-full items-center justify-center gap-1.5 border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[var(--color-text)] shadow-[var(--shadow-widget)] transition-colors hover:border-[var(--color-voluntary)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] ${rounded}`}
+        className={`flex h-7 w-[88px] items-center justify-center gap-1.5 border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[var(--color-text)] shadow-[var(--shadow-widget)] transition-colors hover:border-[var(--color-voluntary)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] ${rounded}`}
       >
         <span
           aria-hidden="true"
