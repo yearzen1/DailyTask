@@ -465,6 +465,29 @@ describe("Manage", () => {
     });
   });
 
+  it("expands the selected group before creating a task", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-manage-group-header="health"]') as Element,
+    );
+    fireEvent.click(
+      container.querySelector('[data-group-collapse="health"]') as Element,
+    );
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(container.querySelector("[data-manage-new]") as Element);
+
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-group-collapse="health"]'),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("creates a top-level type from the header button", () => {
     const { container } = render(<Manage />);
 
