@@ -52,6 +52,20 @@ const MENU_PREWARM_MS = 1200;
 const MENU_IDLE_MS = 5 * 60 * 1000;
 /** 从胶囊展开后，等落位和首帧稳定再建菜单窗口，别和窗口 resize 抢主线程。 */
 export const MENU_PREWARM_DELAY_MS = 200;
+/** 展开：面板淡入 + 胶囊淡出；收起：面板淡出 + 胶囊淡入，之后再缩窗。 */
+export const EXPAND_TRANSITION_MS = 160;
+export const COLLAPSE_TRANSITION_MS = 120;
+
+/** 减少动态效果时不等待过渡，直接切换。 */
+function transitionDuration(ms: number): number {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 0
+      : ms;
+  } catch {
+    return ms;
+  }
+}
 
 /**
  * 展开态与「今日」页内容一致：日期、完成率、自愿/被迫分项、全部任务、全部到期待办。
@@ -68,6 +82,7 @@ export function Widget() {
   const updateSettings = useSettingsStore((state) => state.update);
   const [collapsed, setCollapsed] = useState(readCollapsedPreference);
   const [side, setSide] = useState<WidgetSide>(readSidePreference);
+  const [fadingOut, setFadingOut] = useState<"capsule" | "panel" | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
     () => new Set(),
   );
@@ -83,6 +98,7 @@ export function Widget() {
   setStatusRef.current = setStatus;
   const menuIdle = useRef<number | null>(null);
   const prewarmTimer = useRef<number | null>(null);
+  const transitionTimer = useRef<number | null>(null);
   const transitioning = useRef(false);
 
   const clearMenuIdle = useCallback(() => {
@@ -134,6 +150,13 @@ export function Widget() {
     }, MENU_PREWARM_DELAY_MS);
   }, [cancelPrewarm, prewarmMenu]);
 
+  const clearTransitionTimer = useCallback(() => {
+    if (transitionTimer.current !== null) {
+      window.clearTimeout(transitionTimer.current);
+      transitionTimer.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     void getCurrentWindow().setAlwaysOnTop(alwaysOnTop).catch((error: unknown) => {
       console.error("[widget] 更新置顶状态失败", error);
@@ -178,9 +201,10 @@ export function Widget() {
     () => () => {
       clearMenuIdle();
       cancelPrewarm();
+      clearTransitionTimer();
       void destroyWidgetMenu().catch(() => undefined);
     },
-    [cancelPrewarm, clearMenuIdle],
+    [cancelPrewarm, clearMenuIdle, clearTransitionTimer],
   );
 
   const toggleGroup = (key: string) => {
@@ -196,8 +220,8 @@ export function Widget() {
   };
 
   /**
-   * 展开方向先落位再挂载展开内容，收起方向先换回胶囊再缩窗。
-   * 两个方向都只让胶囊经历 resize，避免展开内容被挤在胶囊尺寸里。
+   * 展开方向先落位、再让面板淡入胶囊淡出；收起方向先播完 120ms 过渡再缩窗。
+   * 两个方向都只有胶囊经历 resize，避免展开内容被挤在胶囊尺寸里。
    */
   const setCapsule = (next: boolean) => {
     if (transitioning.current) {
@@ -205,39 +229,59 @@ export function Widget() {
     }
     transitioning.current = true;
     writeCollapsedPreference(next);
+    clearTransitionTimer();
 
     if (next) {
-      // 先换回胶囊，窗口缩小时不会出现被压扁的展开内容。
-      setCollapsed(true);
-      setCollapsedGroups(new Set());
+      // 收起：面板缩回胶囊位置、胶囊同时淡入，动画播完再缩窗。
+      setFadingOut("panel");
       cancelPrewarm();
       // 立刻收起菜单，随后的 collapsed effect 会销毁窗口。
       void closeWidgetMenu().catch(() => undefined);
+      transitionTimer.current = window.setTimeout(() => {
+        transitionTimer.current = null;
+        setFadingOut(null);
+        setCollapsedGroups(new Set());
+        setCollapsed(true);
+        void applyWidgetLayout(true)
+          .then((used) => {
+            if (used) {
+              writeSidePreference(used);
+              setSide(used);
+            }
+          })
+          .catch((error: unknown) => {
+            console.error("[widget] 调整挂件尺寸失败", error);
+          })
+          .finally(() => {
+            transitioning.current = false;
+          });
+      }, transitionDuration(COLLAPSE_TRANSITION_MS));
+      return;
     }
 
-    void applyWidgetLayout(next, next ? undefined : side)
+    void applyWidgetLayout(false, side)
       .then((used) => {
         if (used) {
           writeSidePreference(used);
           setSide(used);
         }
-        if (!next) {
-          setCollapsed(false);
-          // 不记住分组折叠：每次从胶囊展开都回到全展开。
-          setCollapsedGroups(new Set());
-          schedulePrewarm();
-        }
+        setCollapsed(false);
+        // 不记住分组折叠：每次从胶囊展开都回到全展开。
+        setCollapsedGroups(new Set());
+        setFadingOut("capsule");
+        schedulePrewarm();
+        transitionTimer.current = window.setTimeout(() => {
+          transitionTimer.current = null;
+          setFadingOut(null);
+          transitioning.current = false;
+        }, transitionDuration(EXPAND_TRANSITION_MS));
       })
       .catch((error: unknown) => {
         console.error("[widget] 调整挂件尺寸失败", error);
         // 落位失败也要切到目标状态，否则胶囊就点不动了。
-        setCollapsed(next);
+        setCollapsed(false);
         setCollapsedGroups(new Set());
-        if (!next) {
-          schedulePrewarm();
-        }
-      })
-      .finally(() => {
+        schedulePrewarm();
         transitioning.current = false;
       });
   };
@@ -395,23 +439,32 @@ export function Widget() {
     };
   }, [collapsed]);
 
+  const capsuleView = (
+    <WidgetCapsule
+      done={completed}
+      total={total}
+      side={side}
+      label={t("widget.expandCapsule", { done: completed, total })}
+      hint={t("widget.capsuleHint")}
+      onExpand={() => setCapsule(false)}
+      onDragEnd={snapCapsule}
+    />
+  );
+
   if (collapsed) {
-    return (
-      <WidgetCapsule
-        done={completed}
-        total={total}
-        side={side}
-        label={t("widget.expandCapsule", { done: completed, total })}
-        hint={t("widget.capsuleHint")}
-        onExpand={() => setCapsule(false)}
-        onDragEnd={snapCapsule}
-      />
-    );
+    return capsuleView;
   }
+
+  const origin = side === "right" ? "right top" : "left top";
 
   return (
     <div className="h-full w-full p-2">
-      <section className="group relative flex h-full select-none flex-col overflow-hidden rounded-[var(--radius-widget)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text)] shadow-[var(--shadow-widget)]">
+      <section
+        className={`group relative flex h-full select-none flex-col overflow-hidden rounded-[var(--radius-widget)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text)] shadow-[var(--shadow-widget)] ${
+          fadingOut === "panel" ? "widget-panel-out" : "widget-panel-in"
+        }`}
+        style={{ transformOrigin: origin }}
+      >
         <div className="relative z-[1] flex h-full flex-col">
           <header className="relative flex h-[22px] shrink-0 items-center">
             <div
@@ -592,6 +645,20 @@ export function Widget() {
         error={copyError}
         placement="widget"
       />
+
+      {fadingOut ? (
+        // 过渡期叠一层旧视图：展开时胶囊淡出，收起时胶囊淡入。
+        <div
+          aria-hidden="true"
+          inert
+          className={`pointer-events-none fixed inset-0 ${
+            fadingOut === "panel" ? "widget-capsule-in" : "widget-capsule-out"
+          }`}
+          style={{ transformOrigin: origin }}
+        >
+          {capsuleView}
+        </div>
+      ) : null}
     </div>
   );
 }
