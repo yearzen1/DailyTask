@@ -19,7 +19,12 @@ import { useTaskTypesStore } from "../../stores/taskTypesStore";
 import { useTasksStore } from "../../stores/tasksStore";
 import { useTodosStore } from "../../stores/todosStore";
 import { CAPSULE_SIDE_KEY, CAPSULE_STORAGE_KEY } from "./capsule";
-import { MENU_PREWARM_DELAY_MS, Widget } from "./Widget";
+import {
+  COLLAPSE_TRANSITION_MS,
+  EXPAND_TRANSITION_MS,
+  MENU_PREWARM_DELAY_MS,
+  Widget,
+} from "./Widget";
 
 const windowApi = vi.hoisted(() => ({
   setAlwaysOnTop: vi.fn(async () => undefined),
@@ -121,6 +126,13 @@ function lastPlacement(): Placement | undefined {
     .filter(([command]) => command === "place_widget")
     .map(([, args]) => args as Placement)
     .at(-1);
+}
+
+/** 收起是「先播过渡再缩窗」，推进定时器把这一段走完。 */
+async function finishCollapse(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(COLLAPSE_TRANSITION_MS);
+  });
 }
 const originalSetStatus = useCheckinsStore.getState().setStatus;
 const originalSetValue = useCheckinsStore.getState().setValue;
@@ -453,6 +465,7 @@ describe("Widget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
     await act(async () => undefined);
+    await finishCollapse();
     fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
     await act(async () => undefined);
 
@@ -582,7 +595,7 @@ describe("Widget", () => {
     expect(invokeMock).toHaveBeenCalledWith("ensure_widget_menu");
 
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
-    await act(async () => undefined);
+    await finishCollapse();
     expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
   });
 
@@ -620,6 +633,50 @@ describe("Widget", () => {
     expect(
       screen.getByRole("button", { name: "收起挂件" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the capsule on screen while the panel fades in", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
+    await act(async () => undefined);
+
+    // 面板已经挂载，胶囊还在淡出，两者交叉过渡。
+    expect(lastPlacement()).toMatchObject({ width: 520, height: 720 });
+    expect(
+      screen.getByRole("button", { name: "收起挂件" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-widget-capsule]")).not.toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EXPAND_TRANSITION_MS);
+    });
+    expect(document.querySelector("[data-widget-capsule]")).toBeNull();
+  });
+
+  it("fades the panel out before shrinking to the capsule", async () => {
+    render(<Widget />);
+    await act(async () => undefined);
+    invokeMock.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
+    await act(async () => undefined);
+
+    // 过渡期间：窗口还没缩，面板还在，胶囊已经淡入。
+    expect(lastPlacement()).toBeUndefined();
+    expect(
+      screen.getByRole("button", { name: "收起挂件" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-widget-capsule]")).not.toBeNull();
+
+    await finishCollapse();
+
+    expect(lastPlacement()).toMatchObject({ width: 192, height: 72 });
+    expect(
+      screen.queryByRole("button", { name: "收起挂件" }),
+    ).not.toBeInTheDocument();
   });
 
   it("expands even when the window cannot be placed", async () => {
@@ -805,6 +862,7 @@ describe("Widget", () => {
 
     expect(emitWidgetExpand).toHaveBeenCalledWith({ source: "widget" });
     await act(async () => undefined);
+    await finishCollapse();
     expect(windowApi.hide).not.toHaveBeenCalled();
     expect(lastPlacement()).toMatchObject({ width: 192, height: 72 });
     expect(
@@ -817,6 +875,7 @@ describe("Widget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
     await act(async () => undefined);
+    await finishCollapse();
 
     // 200% DPI：96×36 逻辑像素 → 192×72 物理像素，贴右边。
     expect(lastPlacement()).toMatchObject({
@@ -878,8 +937,13 @@ describe("Widget", () => {
     await act(async () => undefined);
     expect(localStorage.getItem(CAPSULE_STORAGE_KEY)).toBe("0");
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EXPAND_TRANSITION_MS);
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
     await act(async () => undefined);
+    await finishCollapse();
 
     fireEvent.contextMenu(
       screen.getByRole("button", { name: /展开挂件/ }),
@@ -926,6 +990,7 @@ describe("Widget", () => {
   it("drags the capsule instead of expanding when the pointer moves", async () => {
     render(<Widget />);
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
+    await finishCollapse();
 
     const capsule = screen.getByRole("button", { name: /展开挂件/ });
     const pointer = (type: string, x: number, y: number) => {
