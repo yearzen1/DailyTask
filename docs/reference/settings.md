@@ -19,12 +19,12 @@
 | `alwaysOnTop` | boolean | true | 挂件置顶 |
 | `autoLaunch` | boolean | false | 开机自启（安装版） |
 | `navOrder` | string[] | `[]` | 侧栏顺序；空 = 默认 |
-| `manageColumnWidths` | number[6] | `[20, 11, 15, 15, 16, 23]` | 任务管理列宽，百分比，和 100 |
+| `manageColumnWidths` | number[5] | `[24, 16, 16, 18, 26]` | 任务管理列宽，百分比，和 100 |
 
 ## 约束
 
 - 坏值回退默认，不阻塞启动
 - `autoLaunch` 以系统状态为准，settings 只是缓存
 - `navOrder` 启动优先读库，localStorage 只做首屏缓存
-- `manageColumnWidths` 长度必须为 6，和偏离 100 超过 0.5 时等比缩放，越界回退默认
+- `manageColumnWidths` 长度必须为 5；旧版本存下的 6 段会先丢掉「类型」列再等比缩放；和偏离 100 超过 0.5 时等比缩放，越界回退默认
 - 导出 / 导入包含全部设置

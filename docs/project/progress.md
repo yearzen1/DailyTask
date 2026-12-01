@@ -259,6 +259,17 @@
 
 ---
 
+## 20. 未发布：任务管理与类型页合并（2026-12-01）
+
+- 任务管理与类型页合并成一张按类型树分组的表：类型做组头，任务做行；侧栏移除「类型」入口，`ViewName` 删除 `types`，老导航顺序由 `sanitizeNavOrder` 自动过滤。
+- 组头支持选中、折叠、拖动排序 / 改层级；`⋯` 菜单承载编辑类型、新建子类型、移入已有任务、移出任务、删除类型。
+- 右上角两个入口：`＋ 新增任务`（类型默认取选中组）与 `＋ 新增类型`（默认顶层）。
+- 0 任务的叶子类型仍显示组头并给出「暂无任务」占位；停用任务仍在表尾平铺折叠组，默认收起。
+- 列宽从 6 列改为 5 列，旧 `manageColumnWidths` 自动丢弃「类型」列并等比缩放。
+- 文档同步：`how-to/manage-types.md`、`how-to/manage-tasks.md`、`reference/ui-spec.md`、`reference/settings.md`、`specs/manage-column-resize.md`、`specs/task-types.md`。
+
+---
+
 ## 19. v0.1.24 完成记录（2026-11-20）
 
 全量校验：`npm run test` **508 passed**、`npm run lint`、`npm run typecheck`、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）通过。已发布 v0.1.24：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.24>。

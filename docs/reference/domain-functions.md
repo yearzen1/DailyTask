@@ -177,7 +177,8 @@ resizeBoundary(widths: number[], boundary: number, delta: number): number[]
 resetColumnWidth(widths: number[], index: number): number[]
 ```
 
-- 6 列百分比，和 100；默认 `[20, 11, 15, 15, 16, 23]`
+- 5 列百分比，和 100；默认 `[24, 16, 16, 18, 26]`
+- `sanitizeManageColumnWidths` 兼容旧版本的 6 段数组：丢掉「类型」列后等比缩放
 - `resizeBoundary` 只改分隔线两侧两列，两侧夹在各自最小 / 最大宽之间
 - `resetColumnWidth` 让目标列精确回到默认宽，差值按其余列余量分摊
 - 规则细节见 [specs/manage-column-resize.md](../specs/manage-column-resize.md)
