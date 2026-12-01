@@ -120,10 +120,10 @@ interface Placement {
   height: number;
 }
 
-/** 落位走 Rust `place_widget`：测试只看这条命令的参数。 */
+/** 落位走 Rust 命令：过渡用 `place_widget_hidden`，其余用 `place_widget`。 */
 function lastPlacement(): Placement | undefined {
   return invokeMock.mock.calls
-    .filter(([command]) => command === "place_widget")
+    .filter(([command]) => /^place_widget(_hidden)?$/.test(command))
     .map(([, args]) => args as Placement)
     .at(-1);
 }
@@ -604,7 +604,7 @@ describe("Widget", () => {
     let deferPlacement = false;
     let finishPlacement: (() => void) | null = null;
     invokeMock.mockImplementation(async (command: string) => {
-      if (command === "place_widget" && deferPlacement) {
+      if (command === "place_widget_hidden" && deferPlacement) {
         await new Promise<void>((resolve) => {
           finishPlacement = resolve;
         });
@@ -679,13 +679,41 @@ describe("Widget", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("hides the window while a transition resizes it", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+    invokeMock.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
+    await act(async () => undefined);
+
+    expect(invokeMock).toHaveBeenCalledWith(
+      "place_widget_hidden",
+      expect.objectContaining({ width: 520, height: 720 }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EXPAND_TRANSITION_MS);
+    });
+    invokeMock.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
+    await finishCollapse();
+
+    expect(invokeMock).toHaveBeenCalledWith(
+      "place_widget_hidden",
+      expect.objectContaining({ width: 192, height: 72 }),
+    );
+  });
+
   it("expands even when the window cannot be placed", async () => {
     localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
     render(<Widget />);
     await act(async () => undefined);
 
     invokeMock.mockImplementation(async (command: string) => {
-      if (command === "place_widget") {
+      if (command === "place_widget_hidden") {
         throw new Error("placement failed");
       }
     });
@@ -991,6 +1019,7 @@ describe("Widget", () => {
     render(<Widget />);
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
     await finishCollapse();
+    invokeMock.mockClear();
 
     const capsule = screen.getByRole("button", { name: /展开挂件/ });
     const pointer = (type: string, x: number, y: number) => {
@@ -1016,6 +1045,17 @@ describe("Widget", () => {
 
     fireEvent(capsule, pointer("pointerup", 220, 100));
     await act(async () => undefined);
+
+    // 吸附只是同尺寸挪位置，不需要藏窗，否则每次拖完都会闪一下。
+    expect(invokeMock).toHaveBeenCalledWith(
+      "place_widget",
+      expect.objectContaining({ width: 192, height: 72 }),
+    );
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "place_widget_hidden",
+      expect.anything(),
+    );
+
     fireEvent.click(capsule);
 
     // 拖动后的 click 不应触发展开。
