@@ -68,7 +68,7 @@ describe("manageColumnWidths", () => {
   });
 
   it("stops at the right column minimum", () => {
-    expect(resizeBoundary(DEFAULTS, 1, -100)).toEqual([24, 20, 12, 18, 26]);
+    expect(resizeBoundary(DEFAULTS, 1, -100)).toEqual([24, 12, 20, 18, 26]);
   });
 
   it("stops the left column when the right column hits its minimum", () => {

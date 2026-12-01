@@ -1,14 +1,18 @@
 import { clsx } from "clsx";
 import { format, parseISO } from "date-fns";
 import {
+  Fragment,
   useEffect,
+  useMemo,
   useState,
+  type DragEvent,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
-import { addDays } from "../../../domain/date";
+import { addDays, logicalToday } from "../../../domain/date";
 import {
   normalizeEveryDays,
   validateInterval,
@@ -20,26 +24,51 @@ import {
   sanitizeManageColumnWidths,
   type ManageColumnKey,
 } from "../../../domain/manageColumns";
+import { isRetired } from "../../../domain/grid";
 import { namePeriodsOf } from "../../../domain/names";
 import {
+  descendantTypeIds,
   flattenTypeTree,
+  isTypeDescendant,
+  resolveTaskTypeId,
   resolveTaskTypes,
+  sortedTasksByType,
 } from "../../../domain/taskTypes";
 import type { MessageKey } from "../../../shared/i18n";
-import type { Task } from "../../../domain/types";
+import type { Task, TaskType, TaskTypeColor } from "../../../domain/types";
 import {
+  planTypeMove,
+  typeDropZone,
+  type TypeDropPosition,
+} from "../../../domain/typeDrop";
+import {
+  buildManageGroups,
   splitManageRows,
   useManageRows,
+  type ManageGroup,
   type ManageRow,
   type ManageStatus,
 } from "../../../stores/selectors/manage";
+import { useDayNow } from "../../../stores/dayStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { useTaskTypesStore } from "../../../stores/taskTypesStore";
 import { useTasksStore } from "../../../stores/tasksStore";
 import { Chip, type ChipVariant } from "../../../ui/Chip";
 import { ConfirmDeleteButton } from "../../../ui/ConfirmDeleteButton";
 import { DateField } from "../../../ui/DateField";
-import { typeColorVar, typeDisplayName } from "../../../ui/taskType";
+import {
+  MenuHeading,
+  MenuItem,
+  MenuSeparator,
+  MenuSurface,
+} from "../../../ui/MenuSurface";
+import {
+  nextTypeColor,
+  TYPE_COLORS,
+  typeColorVar,
+  typeColorVarForKey,
+  typeDisplayName,
+} from "../../../ui/taskType";
 import { useT } from "../../../ui/useT";
 import { TaskTypePicker } from "./TaskTypePicker";
 import { useColumnResize } from "./useColumnResize";
@@ -60,19 +89,59 @@ const STATUS_META: Record<
 
 const COLUMN_LABEL_KEY: Record<ManageColumnKey, MessageKey> = {
   task: "manage.col.task",
-  category: "manage.col.category",
   start: "manage.col.start",
   end: "manage.col.end",
   status: "manage.col.status",
   actions: "manage.col.actions",
 };
 
+const ERROR_KEYS: Record<string, MessageKey> = {
+  "empty-name": "types.error.emptyName",
+  "duplicate-name": "types.error.duplicateName",
+  cycle: "types.error.cycle",
+  "has-tasks": "types.error.hasTasks",
+  "has-children": "types.error.hasChildren",
+  "last-type": "types.error.lastType",
+  "not-found": "types.error.notFound",
+};
+
+type TypeDialogState =
+  | { mode: "create"; parentId: string | null }
+  | { mode: "edit"; type: TaskType }
+  | null;
+
+interface GroupMenu {
+  typeId: string;
+  x: number;
+  y: number;
+}
+
 export default function Manage() {
   const t = useT();
   const { today, rows } = useManageRows();
+  const types = useTaskTypesStore((state) => state.types);
+  const moveType = useTaskTypesStore((state) => state.move);
+  const tasks = useTasksStore((state) => state.tasks);
+  const tree = useMemo(() => resolveTaskTypes(types), [types]);
+  const flat = useMemo(() => flattenTypeTree(tree), [tree]);
+
   const { visible, disabled } = splitManageRows(rows);
+  const groups = buildManageGroups(visible, tree);
+
   const [creating, setCreating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
+  const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
+  const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
+  const [menu, setMenu] = useState<GroupMenu | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    position: TypeDropPosition;
+  } | null>(null);
   const [disabledOpen, setDisabledOpen] = useState(false);
+
   const storedWidths = useSettingsStore(
     (state) => state.settings.manageColumnWidths,
   );
@@ -85,6 +154,32 @@ export default function Manage() {
   useEffect(() => {
     setWidths(sanitizeManageColumnWidths(storedWidths));
   }, [storedWidths]);
+
+  useEffect(() => {
+    if (menu === null) {
+      return;
+    }
+    const close = (event: PointerEvent) => {
+      if (
+        (event.target as HTMLElement).closest("[data-group-menu-panel]") ||
+        (event.target as HTMLElement).closest("[data-group-menu]")
+      ) {
+        return;
+      }
+      setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenu(null);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
 
   const persistWidths = (next: number[]) => {
     void saveSettings({ manageColumnWidths: next }).catch((error: unknown) => {
@@ -104,6 +199,72 @@ export default function Manage() {
     persistWidths(next);
   };
 
+  const selectedType = selectedId
+    ? (flat.find((node) => node.type.id === selectedId)?.type ?? null)
+    : null;
+  const defaultTypeId = selectedType?.id ?? flat[0]?.type.id ?? "";
+
+  const toggleCollapse = (typeId: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(typeId)) {
+        next.delete(typeId);
+      } else {
+        next.add(typeId);
+      }
+      return next;
+    });
+  };
+
+  const dropOn = (
+    sourceId: string,
+    target: TaskType,
+    position: TypeDropPosition,
+  ) => {
+    const plan = planTypeMove(tree, sourceId, target.id, position);
+    if (!plan) {
+      return;
+    }
+    void moveType(sourceId, plan.parentId, plan.index);
+    if (position === "inside") {
+      setCollapsed((current) => {
+        if (!current.has(target.id)) {
+          return current;
+        }
+        const next = new Set(current);
+        next.delete(target.id);
+        return next;
+      });
+    }
+  };
+
+  const openMenu = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    type: TaskType,
+  ) => {
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMenu({
+      typeId: type.id,
+      x: Math.max(8, rect.right - 190),
+      y: rect.bottom + 4,
+    });
+  };
+
+  const menuType = menu
+    ? (flat.find((node) => node.type.id === menu.typeId)?.type ?? null)
+    : null;
+
+  const visibleGroups = groups.filter(
+    (group) =>
+      !group.path
+        .slice(0, -1)
+        .some((ancestor) => collapsed.has(ancestor.id)),
+  );
+
+  const directTasksOf = (typeId: string) =>
+    tasks.filter((task) => resolveTaskTypeId(task) === typeId);
+
   return (
     <>
       <header className="flex items-baseline gap-3">
@@ -113,138 +274,501 @@ export default function Manage() {
         <span className="text-sm text-[var(--color-text-muted)]">
           {t("manage.count", { count: rows.length })}
         </span>
-        <button
-          type="button"
-          data-manage-new
-          onClick={() => setCreating(true)}
-          className="ml-auto rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
-        >
-          ＋ {t("manage.new")}
-        </button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            data-manage-new
+            onClick={() => setCreating(true)}
+            className="rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
+          >
+            ＋ {t("manage.new")}
+          </button>
+          <button
+            type="button"
+            data-manage-new-type
+            onClick={() => setTypeDialog({ mode: "create", parentId: null })}
+            className="rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--color-text)] hover:bg-[var(--state-hover)]"
+          >
+            ＋ {t("manage.newType")}
+          </button>
+        </div>
       </header>
 
-      {rows.length === 0 ? (
-        <section
-          data-manage-empty
-          className={`${CARD} flex min-h-0 flex-1 items-center justify-center`}
+      <section className={`${CARD} min-h-0 flex-1 overflow-auto`}>
+        <table
+          data-manage-table
+          className={clsx(
+            "w-full table-fixed border-collapse text-sm",
+            resize.resizing !== null && "cursor-col-resize select-none",
+          )}
         >
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {t("manage.empty")}
-          </p>
-        </section>
-      ) : (
-        <section className={`${CARD} min-h-0 flex-1 overflow-auto`}>
-          <table
-            data-manage-table
-            className={clsx(
-              "w-full table-fixed border-collapse text-sm",
-              resize.resizing !== null && "cursor-col-resize select-none",
-            )}
-          >
-            <colgroup>
+          <colgroup>
+            {MANAGE_COLUMNS.map((column, index) => (
+              <col key={column} style={{ width: `${widths[index]}%` }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr className="sticky top-0 z-10 select-none bg-[var(--color-surface)] text-left text-xs text-[var(--color-text-muted)]">
               {MANAGE_COLUMNS.map((column, index) => (
-                <col key={column} style={{ width: `${widths[index]}%` }} />
+                <Th
+                  key={column}
+                  column={column}
+                  resizable={index < MANAGE_COLUMNS.length - 1}
+                  resizing={resize.resizing === index}
+                  onReset={() => resetWidth(index)}
+                  onResizeStart={(event) => resize.begin(index, event)}
+                  onResizeMove={resize.move}
+                  onResizeEnd={resize.end}
+                >
+                  {t(COLUMN_LABEL_KEY[column])}
+                </Th>
               ))}
-            </colgroup>
-            <thead>
-              <tr className="sticky top-0 z-10 select-none bg-[var(--color-surface)] text-left text-xs text-[var(--color-text-muted)]">
-                {MANAGE_COLUMNS.map((column, index) => (
-                  <Th
-                    key={column}
-                    column={column}
-                    resizable={index < MANAGE_COLUMNS.length - 1}
-                    resizing={resize.resizing === index}
-                    onReset={() => resetWidth(index)}
-                    onResizeStart={(event) => resize.begin(index, event)}
-                    onResizeMove={resize.move}
-                    onResizeEnd={resize.end}
-                  >
-                    {t(COLUMN_LABEL_KEY[column])}
-                  </Th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <ManageTableRow key={row.task.id} row={row} today={today} />
-              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleGroups.map((group) => (
+              <Fragment key={group.type.id}>
+                <TypeGroupHeaderRow
+                  group={group}
+                  open={!collapsed.has(group.type.id)}
+                  selected={selectedType?.id === group.type.id}
+                  dragging={draggingId === group.type.id}
+                  drop={
+                    dropTarget?.id === group.type.id
+                      ? dropTarget.position
+                      : null
+                  }
+                  onSelect={() => setSelectedId(group.type.id)}
+                  onToggle={() => toggleCollapse(group.type.id)}
+                  onOpenMenu={(event) => openMenu(event, group.type)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("text/plain", group.type.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    setDraggingId(group.type.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingId(null);
+                    setDropTarget(null);
+                  }}
+                  onDragOver={(event) => {
+                    if (
+                      draggingId === null ||
+                      draggingId === group.type.id
+                    ) {
+                      return;
+                    }
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const raw = typeDropZone(
+                      event.clientY,
+                      rect.top,
+                      rect.height,
+                    );
+                    const valid =
+                      planTypeMove(tree, draggingId, group.type.id, raw) !==
+                      null;
+                    setDropTarget({
+                      id: group.type.id,
+                      position: valid ? raw : "invalid",
+                    });
+                    if (valid) {
+                      event.preventDefault();
+                      if (event.dataTransfer) {
+                        event.dataTransfer.dropEffect = "move";
+                      }
+                    } else if (event.dataTransfer) {
+                      event.dataTransfer.dropEffect = "none";
+                    }
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !event.currentTarget.contains(
+                        event.relatedTarget as Node | null,
+                      )
+                    ) {
+                      setDropTarget((current) =>
+                        current?.id === group.type.id ? null : current,
+                      );
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (draggingId !== null) {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const position = typeDropZone(
+                        event.clientY,
+                        rect.top,
+                        rect.height,
+                      );
+                      dropOn(draggingId, group.type, position);
+                    }
+                    setDraggingId(null);
+                    setDropTarget(null);
+                  }}
+                />
 
-              {disabled.length > 0 ? (
-                <tr data-manage-group="disabled">
-                  <th
-                    scope="rowgroup"
-                    colSpan={6}
-                    className={`p-0 bg-[var(--color-surface-2)] ${
+                {!collapsed.has(group.type.id) ? (
+                  group.rows.length > 0 ? (
+                    group.rows.map((row) => (
+                      <ManageTableRow key={row.task.id} row={row} today={today} />
+                    ))
+                  ) : group.hasChildren ? null : (
+                    <EmptyGroupRow group={group} />
+                  )
+                ) : null}
+              </Fragment>
+            ))}
+
+            {disabled.length > 0 ? (
+              <tr data-manage-group="disabled">
+                <th
+                  scope="rowgroup"
+                  colSpan={MANAGE_COLUMNS.length}
+                  className={`p-0 bg-[var(--color-surface-2)] ${
+                    disabledOpen ? "border-b border-[var(--color-border)]" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-disabled-toggle
+                    aria-expanded={disabledOpen}
+                    aria-label={t(
                       disabledOpen
-                        ? "border-b border-[var(--color-border)]"
-                        : ""
-                    }`}
+                        ? "manage.group.collapse"
+                        : "manage.group.expand",
+                    )}
+                    onClick={() => setDisabledOpen((open) => !open)}
+                    className="flex h-[34px] w-full items-center gap-2 px-3 text-left text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
                   >
-                    <button
-                      type="button"
-                      data-disabled-toggle
-                      aria-expanded={disabledOpen}
-                      aria-label={t(
-                        disabledOpen
-                          ? "manage.group.collapse"
-                          : "manage.group.expand",
-                      )}
-                      onClick={() => setDisabledOpen((open) => !open)}
-                      className="flex h-[34px] w-full items-center gap-2 px-3 text-left text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
+                    <span
+                      aria-hidden="true"
+                      className="w-2.5 shrink-0 text-[9px] text-[var(--color-text-tertiary)]"
                     >
-                      <span
-                        aria-hidden="true"
-                        className="w-2.5 shrink-0 text-[9px] text-[var(--color-text-tertiary)]"
-                      >
-                        {disabledOpen ? "▾" : "▸"}
-                      </span>
-                      <span>{t("manage.status.disabled")}</span>
-                      <span
-                        data-group-count
-                        className="inline-flex h-4 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)]"
-                      >
-                        {disabled.length}
-                      </span>
-                    </button>
-                  </th>
-                </tr>
-              ) : null}
+                      {disabledOpen ? "▾" : "▸"}
+                    </span>
+                    <span>{t("manage.status.disabled")}</span>
+                    <span
+                      data-group-count
+                      className="inline-flex h-4 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)]"
+                    >
+                      {disabled.length}
+                    </span>
+                  </button>
+                </th>
+              </tr>
+            ) : null}
 
-              {disabledOpen
-                ? disabled.map((row) => (
-                    <ManageTableRow
-                      key={row.task.id}
-                      row={row}
-                      today={today}
-                    />
-                  ))
-                : null}
-            </tbody>
-          </table>
-        </section>
-      )}
+            {disabledOpen
+              ? disabled.map((row) => (
+                  <ManageTableRow key={row.task.id} row={row} today={today} />
+                ))
+              : null}
+          </tbody>
+        </table>
+      </section>
+
+      {menu && menuType ? (
+        <MenuSurface
+          data-group-menu-panel
+          label={t("manage.group.menu")}
+          className="fixed z-50 w-[190px]"
+          style={{ left: menu.x, top: menu.y }}
+        >
+          <MenuHeading>{typeDisplayName(menuType, t)}</MenuHeading>
+          <MenuItem
+            data-group-action="edit"
+            onClick={() => {
+              setTypeDialog({ mode: "edit", type: menuType });
+              setMenu(null);
+            }}
+          >
+            {t("manage.edit")}
+          </MenuItem>
+          <MenuItem
+            data-group-action="add-child"
+            onClick={() => {
+              setTypeDialog({ mode: "create", parentId: menuType.id });
+              setMenu(null);
+            }}
+          >
+            {t("manage.group.addChild")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            data-group-action="add-tasks"
+            onClick={() => {
+              setAssignTarget(menuType);
+              setMenu(null);
+            }}
+          >
+            {t("manage.group.addTasks")}
+          </MenuItem>
+          <MenuItem
+            data-group-action="move-out"
+            disabled={directTasksOf(menuType.id).length === 0}
+            onClick={() => {
+              setMoveOutTarget(menuType);
+              setMenu(null);
+            }}
+          >
+            {t("manage.group.moveOutTasks")}
+          </MenuItem>
+          <MenuSeparator />
+          <ConfirmDeleteButton
+            data-group-action="delete"
+            name={typeDisplayName(menuType, t)}
+            description={t("types.deleteHint")}
+            errorMessage={t("types.deleteFailed")}
+            onConfirm={async (confirmation) => {
+              await useTaskTypesStore
+                .getState()
+                .remove(menuType.id, confirmation);
+              setMenu(null);
+            }}
+            className="flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-xs text-[var(--color-missed)] hover:bg-[var(--state-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+          >
+            {t("manage.delete")}
+          </ConfirmDeleteButton>
+        </MenuSurface>
+      ) : null}
 
       {creating ? (
-        <CreateTaskDialog today={today} onClose={() => setCreating(false)} />
+        <CreateTaskDialog
+          today={today}
+          defaultTypeId={defaultTypeId}
+          onClose={() => setCreating(false)}
+        />
+      ) : null}
+
+      {typeDialog ? (
+        <TypeDialog
+          mode={typeDialog.mode}
+          type={typeDialog.mode === "edit" ? typeDialog.type : null}
+          parentId={typeDialog.mode === "create" ? typeDialog.parentId : null}
+          types={tree}
+          onClose={() => setTypeDialog(null)}
+        />
+      ) : null}
+
+      {assignTarget !== null ? (
+        <AssignTasksDialog
+          target={assignTarget}
+          types={tree}
+          tasks={tasks}
+          onClose={() => setAssignTarget(null)}
+        />
+      ) : null}
+
+      {moveOutTarget !== null ? (
+        <MoveTasksDialog
+          source={moveOutTarget}
+          directTasks={directTasksOf(moveOutTarget.id)}
+          types={tree}
+          onClose={() => setMoveOutTarget(null)}
+        />
       ) : null}
     </>
   );
 }
 
+function TypeGroupHeaderRow({
+  group,
+  open,
+  selected,
+  dragging,
+  drop,
+  onSelect,
+  onToggle,
+  onOpenMenu,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  group: ManageGroup;
+  open: boolean;
+  selected: boolean;
+  dragging: boolean;
+  drop: TypeDropPosition | null;
+  onSelect: () => void;
+  onToggle: () => void;
+  onOpenMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onDragStart: (event: DragEvent<HTMLTableRowElement>) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: DragEvent<HTMLTableRowElement>) => void;
+  onDragLeave: (event: DragEvent<HTMLTableRowElement>) => void;
+  onDrop: (event: DragEvent<HTMLTableRowElement>) => void;
+}) {
+  const t = useT();
+  const name = typeDisplayName(group.type, t);
+  const dropStyle =
+    drop === "before"
+      ? "inset 0 2px 0 var(--color-voluntary)"
+      : drop === "after"
+        ? "inset 0 -2px 0 var(--color-voluntary)"
+        : drop === "inside"
+          ? "inset 0 0 0 1px var(--color-voluntary)"
+          : drop === "invalid"
+            ? "inset 0 0 0 1px var(--color-missed)"
+            : undefined;
+
+  return (
+    <tr
+      data-manage-group-header={group.type.id}
+      data-depth={group.depth}
+      data-selected={selected ? "" : undefined}
+      data-dragging={dragging ? "" : undefined}
+      data-drop-position={drop ?? undefined}
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("button")) {
+          return;
+        }
+        onSelect();
+      }}
+      className={clsx(
+        "group/type border-b border-[var(--color-border)] bg-[var(--color-surface-2)]",
+        dragging && "opacity-60",
+      )}
+    >
+      <th
+        scope="rowgroup"
+        colSpan={MANAGE_COLUMNS.length}
+        className="p-0"
+        style={{ boxShadow: dropStyle }}
+      >
+        <div
+          data-group-label
+          className={clsx(
+            "relative flex h-[34px] items-center gap-2 px-3 text-xs font-semibold",
+            selected
+              ? "text-[var(--color-text)] shadow-[inset_3px_0_0_var(--color-voluntary)]"
+              : "text-[var(--color-text-secondary)]",
+            drop === "inside" &&
+              "bg-[color-mix(in_srgb,var(--color-voluntary)_8%,var(--color-surface-2))]",
+            drop === "invalid" && "cursor-no-drop",
+          )}
+          style={{ paddingLeft: 12 + group.depth * 16 }}
+        >
+          {Array.from({ length: group.depth }, (_, index) => (
+            <span
+              key={index}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 h-full w-px bg-[var(--color-border)]"
+              style={{ left: 14 + index * 16 }}
+            />
+          ))}
+          <span
+            aria-hidden="true"
+            title={t("manage.group.dragHint")}
+            className="shrink-0 cursor-grab text-[9px] leading-none text-[var(--color-border-strong)] opacity-0 transition-opacity group-hover/type:opacity-100"
+          >
+            ⋮⋮
+          </span>
+          <button
+            type="button"
+            aria-label={t(
+              open ? "common.collapseSection" : "common.expandSection",
+              { section: name },
+            )}
+            aria-expanded={open}
+            data-group-collapse={group.type.id}
+            disabled={!group.hasChildren}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle();
+            }}
+            className={clsx(
+              "grid size-4 shrink-0 place-items-center rounded-[3px] text-[10px]",
+              group.hasChildren
+                ? "text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
+                : "invisible",
+            )}
+          >
+            {open ? "▾" : "▸"}
+          </button>
+          <i
+            aria-hidden="true"
+            className="size-[7px] shrink-0 rounded-full"
+            style={{ background: typeColorVar(group.type) }}
+          />
+          <span className="min-w-0 truncate">{name}</span>
+          <span
+            data-group-count
+            className="inline-flex h-4 shrink-0 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)]"
+          >
+            {group.count}
+          </span>
+          {drop === "inside" ? (
+            <span className="shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-1.5 py-px text-[10px] font-semibold text-white">
+              {t("types.dropInside")}
+            </span>
+          ) : null}
+          {drop === "invalid" ? (
+            <span className="shrink-0 text-[10px] text-[var(--color-missed)]">
+              {t("types.dropInvalid")}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            data-group-menu={group.type.id}
+            aria-label={t("manage.group.menu")}
+            onClick={onOpenMenu}
+            className="ml-auto grid size-5 shrink-0 place-items-center rounded-[4px] text-xs text-[var(--color-text-muted)] opacity-0 hover:bg-[var(--state-active)] hover:text-[var(--color-text)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] group-hover/type:opacity-100"
+          >
+            ⋯
+          </button>
+        </div>
+      </th>
+    </tr>
+  );
+}
+
+function EmptyGroupRow({ group }: { group: ManageGroup }) {
+  const t = useT();
+
+  return (
+    <tr
+      data-group-empty={group.type.id}
+      className="border-b border-[var(--color-border)] last:border-b-0"
+    >
+      <td
+        colSpan={MANAGE_COLUMNS.length}
+        className="py-1 text-xs text-[var(--color-text-muted)]"
+        style={{ paddingLeft: 12 + group.depth * 16 + 28 }}
+      >
+        {t("manage.group.empty")}
+      </td>
+    </tr>
+  );
+}
+
 function CreateTaskDialog({
   today,
+  defaultTypeId,
   onClose,
 }: {
   today: string;
+  defaultTypeId: string;
   onClose: () => void;
 }) {
   const t = useT();
   const create = useTasksStore((state) => state.create);
   const types = useTaskTypesStore((state) => state.types);
+  const flat = flattenTypeTree(resolveTaskTypes(types));
   const [name, setName] = useState("");
-  const [typeId, setTypeId] = useState(
-    () => flattenTypeTree(resolveTaskTypes(types))[0]?.type.id ?? "",
-  );
+  const [typeId, setTypeId] = useState(() => {
+    const fallback = flat[0]?.type.id ?? "";
+    return defaultTypeId !== "" &&
+      flat.some((node) => node.type.id === defaultTypeId)
+      ? defaultTypeId
+      : fallback;
+  });
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState("");
   const [everyDays, setEveryDays] = useState("1");
@@ -656,6 +1180,7 @@ function EditTaskDialog({
     </div>
   );
 }
+
 function IntervalDialog({
   task,
   mode,
@@ -910,15 +1435,6 @@ function ManageTableRow({ row, today }: { row: ManageRow; today: string }) {
           ) : null}
         </div>
       </td>
-      <td className="px-3 text-[var(--color-text-muted)]">
-        <span
-          title={row.typePath
-            .map((type) => typeDisplayName(type, t))
-            .join(" / ")}
-        >
-          {typeDisplayName(row.type, t)}
-        </span>
-      </td>
       <td className="px-3 tabular-nums text-[var(--color-text-muted)]">
         {row.start ? format(parseISO(row.start), "MM/dd") : t("manage.never")}
       </td>
@@ -976,5 +1492,630 @@ function ManageTableRow({ row, today }: { row: ManageRow; today: string }) {
         ) : null}
       </td>
     </tr>
+  );
+}
+
+function TypeDialog({
+  mode,
+  type,
+  parentId,
+  types,
+  onClose,
+}: {
+  mode: "create" | "edit";
+  type: TaskType | null;
+  parentId: string | null;
+  types: TaskType[];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const create = useTaskTypesStore((state) => state.create);
+  const update = useTaskTypesStore((state) => state.update);
+  const [name, setName] = useState(type?.name ?? "");
+  const [parent, setParent] = useState(type?.parentId ?? parentId ?? "");
+  const [color, setColor] = useState<TaskTypeColor | null>(
+    type ? (type.color ?? null) : nextTypeColor(types.length),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const flat = useMemo(() => flattenTypeTree(types), [types]);
+  const parentOptions = flat.filter((node) => {
+    if (type === null) {
+      return true;
+    }
+    return (
+      node.type.id !== type.id &&
+      !isTypeDescendant(types, type.id, node.type.id)
+    );
+  });
+
+  const canSubmit = type?.name === null || name.trim().length > 0;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSubmit || pending) {
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      if (mode === "create") {
+        await create({
+          name: name.trim(),
+          parentId: parent === "" ? null : parent,
+          color,
+        });
+      } else if (type) {
+        const trimmed = name.trim();
+        await update(type.id, {
+          name: trimmed === "" && type.name === null ? null : trimmed,
+          parentId: parent === "" ? null : parent,
+          color,
+        });
+      }
+      onClose();
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "";
+      setError(ERROR_KEYS[code] ?? t("types.error.saveFailed"));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button
+        type="button"
+        aria-label={t("manage.cancel")}
+        tabIndex={-1}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-black/25"
+      />
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(mode === "create" ? "types.newTitle" : "types.editTitle", {
+          name: type ? typeDisplayName(type, t) : "",
+        })}
+        data-type-dialog={mode}
+        onSubmit={(event) => void submit(event)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+        className="relative z-10 flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+      >
+        <h2 className="m-0 text-sm font-semibold">
+          {t(mode === "create" ? "types.newTitle" : "types.editTitle", {
+            name: type ? typeDisplayName(type, t) : "",
+          })}
+        </h2>
+
+        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          {t("types.field.name")}
+          <input
+            autoFocus
+            data-type-name
+            value={name}
+            placeholder={
+              type && type.name === null
+                ? typeDisplayName(type, t)
+                : t("types.namePlaceholder")
+            }
+            onChange={(event) => setName(event.target.value)}
+            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          {t("types.field.parent")}
+          <select
+            data-type-parent
+            value={parent}
+            onChange={(event) => setParent(event.target.value)}
+            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+          >
+            <option value="">{t("types.parentNone")}</option>
+            {parentOptions.map((node) => (
+              <option key={node.type.id} value={node.type.id}>
+                {`${"\u3000".repeat(node.depth)}${typeDisplayName(node.type, t)}`}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="mb-1 p-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+            {t("types.field.color")}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {TYPE_COLORS.map((option) => (
+              <label
+                key={option}
+                className={clsx(
+                  "flex cursor-pointer items-center gap-1 rounded-[var(--radius-pill)] border px-2 py-0.5 text-[var(--text-2xs)]",
+                  color === option
+                    ? "border-[var(--color-border-strong)] bg-[var(--state-active)] font-semibold"
+                    : "border-[var(--color-border)]",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="type-color"
+                  value={option}
+                  data-type-color-option={option}
+                  checked={color === option}
+                  onChange={() => setColor(option)}
+                  className="sr-only"
+                />
+                <i
+                  aria-hidden="true"
+                  className="size-2.5 rounded-full"
+                  style={{ background: typeColorVarForKey(option) }}
+                />
+                {t(`types.color.${option}` as MessageKey)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {error ? (
+          <p
+            data-type-error
+            className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-1 flex justify-end gap-1.5">
+          <button
+            type="button"
+            data-type-cancel
+            onClick={onClose}
+            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+          >
+            {t("manage.cancel")}
+          </button>
+          <button
+            type="submit"
+            data-type-submit
+            disabled={!canSubmit || pending}
+            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+          >
+            {t(mode === "create" ? "types.submit" : "types.save")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function MoveTasksDialog({
+  source,
+  directTasks,
+  types,
+  onClose,
+}: {
+  source: TaskType;
+  directTasks: Task[];
+  types: TaskType[];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const assignType = useTasksStore((state) => state.assignType);
+  const now = useDayNow();
+  const dayStartHour = useSettingsStore(
+    (state) => state.settings.dayStartHour,
+  );
+  const today = useMemo(
+    () => logicalToday(now, dayStartHour),
+    [now, dayStartHour],
+  );
+  const excluded = useMemo(
+    () => descendantTypeIds(types, source.id),
+    [types, source.id],
+  );
+  const targets = useMemo(
+    () =>
+      flattenTypeTree(types).filter(
+        (node) => !excluded.has(node.type.id),
+      ),
+    [types, excluded],
+  );
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [targetId, setTargetId] = useState(() => targets[0]?.type.id ?? "");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const allSelected =
+    directTasks.length > 0 &&
+    directTasks.every((task) => selected.has(task.id));
+  const canMoveOut = targets.length > 0;
+
+  const toggle = (taskId: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else {
+        next.add(taskId);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setSelected(
+      allSelected
+        ? new Set()
+        : new Set(directTasks.map((task) => task.id)),
+    );
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (selected.size === 0 || targetId === "" || pending) {
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await assignType([...selected], targetId);
+      onClose();
+    } catch {
+      setError(t("types.moveOutFailed"));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button
+        type="button"
+        aria-label={t("manage.cancel")}
+        tabIndex={-1}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-black/25"
+      />
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("types.moveOutTitle", {
+          name: typeDisplayName(source, t),
+        })}
+        data-move-out-dialog
+        onSubmit={(event) => void submit(event)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[440px] max-w-[calc(100vw-32px)] flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+      >
+        <h2 className="m-0 text-sm font-semibold">
+          {t("types.moveOutTitle", { name: typeDisplayName(source, t) })}
+        </h2>
+        <p className="m-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          {t("types.moveOutHint")}
+        </p>
+
+        <div className="flex items-center gap-2 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          <span>{t("manage.group.directTasks")}</span>
+          <span className="tabular-nums">{directTasks.length}</span>
+          {directTasks.length > 0 ? (
+            <label className="ml-auto inline-flex cursor-pointer items-center gap-1">
+              <input
+                type="checkbox"
+                data-move-out-select-all
+                checked={allSelected}
+                onChange={toggleAll}
+                aria-label={t("types.selectAll")}
+                className="size-4 cursor-pointer accent-[var(--color-voluntary)]"
+              />
+              {t("types.selectAll")}
+            </label>
+          ) : null}
+        </div>
+
+        {directTasks.length === 0 ? (
+          <p className="m-0 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+            {t("types.detailEmpty")}
+          </p>
+        ) : (
+          <ul
+            data-move-out-task-list
+            className="m-0 flex max-h-[240px] min-h-0 list-none flex-col overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)] p-0"
+          >
+            {directTasks.map((task) => (
+              <li
+                key={task.id}
+                className="border-b border-[var(--color-border)] last:border-b-0"
+              >
+                <label className="flex min-h-[34px] cursor-pointer items-center gap-2 px-3 py-1 hover:bg-[var(--state-hover)]">
+                  <input
+                    type="checkbox"
+                    data-move-out-task-check={task.id}
+                    checked={selected.has(task.id)}
+                    onChange={() => toggle(task.id)}
+                    aria-label={t("types.selectTask", { name: task.name })}
+                    className="size-4 cursor-pointer accent-[var(--color-voluntary)]"
+                  />
+                  <span className="min-w-0 flex-1 wrap-anywhere text-xs">
+                    {task.name}
+                  </span>
+                  {isRetired(task, today) ? (
+                    <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
+                      {t("manage.status.disabled")}
+                    </span>
+                  ) : null}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          {t("types.field.targetType")}
+          <TaskTypePicker
+            value={targetId}
+            onChange={setTargetId}
+            types={types}
+            excludeIds={excluded}
+            disabled={!canMoveOut}
+            dataAttribute="move-out"
+            ariaLabel={t("types.field.targetType")}
+          />
+        </label>
+
+        <div className="flex items-start gap-1 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] p-2 text-[var(--text-2xs)] leading-normal text-[var(--color-text-tertiary)]">
+          <span aria-hidden="true">ⓘ</span>
+          <span>{t("types.moveOutNote")}</span>
+        </div>
+
+        {error ? (
+          <p className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex items-center justify-end gap-2">
+          <span className="mr-auto text-[var(--text-2xs)] tabular-nums text-[var(--color-text-muted)]">
+            {t("types.selectedCount", { count: selected.size })}
+          </span>
+          <button
+            type="button"
+            data-move-out-cancel
+            onClick={onClose}
+            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+          >
+            {t("manage.cancel")}
+          </button>
+          <button
+            type="submit"
+            data-move-out-submit
+            disabled={selected.size === 0 || targetId === "" || pending}
+            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+          >
+            {t("types.moveOutSelected", { count: selected.size })}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AssignTasksDialog({
+  target,
+  types,
+  tasks,
+  onClose,
+}: {
+  target: TaskType;
+  types: TaskType[];
+  tasks: Task[];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const assignType = useTasksStore((state) => state.assignType);
+  const now = useDayNow();
+  const dayStartHour = useSettingsStore(
+    (state) => state.settings.dayStartHour,
+  );
+  const today = useMemo(
+    () => logicalToday(now, dayStartHour),
+    [now, dayStartHour],
+  );
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [query, setQuery] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pathById = useMemo(
+    () => new Map(flattenTypeTree(types).map((node) => [node.type.id, node.path])),
+    [types],
+  );
+  const candidates = useMemo(() => {
+    const excluded = descendantTypeIds(types, target.id);
+    return sortedTasksByType(
+      tasks.filter(
+        (task) =>
+          !excluded.has(resolveTaskTypeId(task)) && !isRetired(task, today),
+      ),
+      types,
+    );
+  }, [tasks, types, target.id, today]);
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) {
+      return candidates;
+    }
+    return candidates.filter((task) =>
+      task.name.toLowerCase().includes(needle),
+    );
+  }, [candidates, query]);
+  const allSelected =
+    filtered.length > 0 && filtered.every((task) => selected.has(task.id));
+
+  const toggle = (taskId: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else {
+        next.add(taskId);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allSelected) {
+        filtered.forEach((task) => next.delete(task.id));
+      } else {
+        filtered.forEach((task) => next.add(task.id));
+      }
+      return next;
+    });
+  };
+
+  const submit = async () => {
+    if (selected.size === 0 || pending) {
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await assignType([...selected], target.id);
+      onClose();
+    } catch {
+      setError(t("types.addTaskFailed"));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button
+        type="button"
+        aria-label={t("manage.cancel")}
+        tabIndex={-1}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-black/25"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("types.addTasksTitle", {
+          name: typeDisplayName(target, t),
+        })}
+        data-assign-dialog
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[440px] max-w-[calc(100vw-32px)] flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+      >
+        <h2 className="m-0 text-sm font-semibold">
+          {t("types.addTasksTitle", { name: typeDisplayName(target, t) })}
+        </h2>
+        <p className="m-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          {t("types.addTasksHint")} · {t("types.disabledHiddenHint")}
+        </p>
+
+        <div className="flex items-center gap-2">
+          <input
+            autoFocus
+            data-assign-search
+            value={query}
+            aria-label={t("types.searchTasks")}
+            placeholder={t("types.searchTasks")}
+            onChange={(event) => setQuery(event.target.value)}
+            className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+          />
+          <button
+            type="button"
+            data-assign-toggle-all
+            onClick={toggleAll}
+            className="shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+          >
+            {allSelected ? t("types.clearAll") : t("types.selectAll")}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
+          {filtered.length === 0 ? (
+            <p className="m-0 px-3 py-6 text-center text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+              {t("types.noAvailableTasks")}
+            </p>
+          ) : (
+            filtered.map((task) => {
+              const path = pathById.get(resolveTaskTypeId(task));
+              const currentType = path
+                ? path.map((type) => typeDisplayName(type, t)).join(" / ")
+                : "";
+              return (
+                <label
+                  key={task.id}
+                  data-assign-task={task.id}
+                  className="flex min-h-[34px] cursor-pointer items-center gap-2 border-b border-[var(--color-border)] px-3 py-1 last:border-b-0 hover:bg-[var(--state-hover)]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.has(task.id)}
+                    onChange={() => toggle(task.id)}
+                  />
+                  <span className="min-w-0 flex-1 wrap-anywhere text-xs">
+                    {task.name}
+                  </span>
+                  <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
+                    {currentType}
+                  </span>
+                </label>
+              );
+            })
+          )}
+        </div>
+
+        {error ? (
+          <p className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex items-center justify-end gap-2">
+          <span className="mr-auto text-[var(--text-2xs)] tabular-nums text-[var(--color-text-muted)]">
+            {t("types.selectedCount", { count: selected.size })}
+          </span>
+          <button
+            type="button"
+            data-assign-cancel
+            onClick={onClose}
+            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+          >
+            {t("manage.cancel")}
+          </button>
+          <button
+            type="button"
+            data-assign-submit
+            disabled={selected.size === 0 || pending}
+            onClick={() => void submit()}
+            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+          >
+            {t("types.addSelected", { count: selected.size })}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

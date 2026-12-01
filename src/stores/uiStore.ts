@@ -5,7 +5,6 @@ export type ViewName =
   | "grid"
   | "todos"
   | "manage"
-  | "types"
   | "stats"
   | "settings";
 

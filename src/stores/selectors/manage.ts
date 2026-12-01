@@ -3,9 +3,11 @@ import { useMemo } from "react";
 import { logicalToday } from "../../domain/date";
 import {
   DEFAULT_TASK_TYPES,
+  buildTypeTree,
   flattenTypeTree,
   resolveTaskTypeId,
   resolveTaskTypes,
+  type TypeNode,
 } from "../../domain/taskTypes";
 import type { Task, TaskType } from "../../domain/types";
 import { useDayNow } from "../dayStore";
@@ -119,6 +121,65 @@ export function splitManageRows(rows: ManageRow[]): {
     }
   }
   return { visible, disabled };
+}
+
+export interface ManageGroup {
+  type: TaskType;
+  /** 缩进层级，0 = 顶层类型。 */
+  depth: number;
+  /** 从根到当前类型的完整路径。 */
+  path: TaskType[];
+  /** 直属的未停用任务，保持 buildManageRows 的顺序。 */
+  rows: ManageRow[];
+  /** 整棵子树的未停用任务数。 */
+  count: number;
+  hasChildren: boolean;
+}
+
+/**
+ * 按类型树把「未停用」任务分组：每个类型都出一组（含 0 任务的空类型），
+ * 组内只放直属任务；父组计数聚合子树。停用任务由调用方单独收在表尾。
+ */
+export function buildManageGroups(
+  rows: readonly ManageRow[],
+  types: readonly TaskType[],
+): ManageGroup[] {
+  const tree = resolveTaskTypes(types);
+  const roots = buildTypeTree(tree);
+  const byType = new Map<string, ManageRow[]>();
+  for (const row of rows) {
+    if (row.status === "disabled") {
+      continue;
+    }
+    const list = byType.get(row.type.id);
+    if (list) {
+      list.push(row);
+    } else {
+      byType.set(row.type.id, [row]);
+    }
+  }
+
+  const counts = new Map<string, number>();
+  const countOf = (node: TypeNode): number => {
+    let total = byType.get(node.type.id)?.length ?? 0;
+    for (const child of node.children) {
+      total += countOf(child);
+    }
+    counts.set(node.type.id, total);
+    return total;
+  };
+  for (const root of roots) {
+    countOf(root);
+  }
+
+  return flattenTypeTree(tree).map((node) => ({
+    type: node.type,
+    depth: node.depth,
+    path: node.path,
+    rows: byType.get(node.type.id) ?? [],
+    count: counts.get(node.type.id) ?? 0,
+    hasChildren: node.children.length > 0,
+  }));
 }
 
 export function useManageRows(): { today: string; rows: ManageRow[] } {

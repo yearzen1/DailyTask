@@ -55,7 +55,7 @@ describe("sanitizeSettings", () => {
   });
 
   it("keeps a valid manage column layout and rejects broken ones", () => {
-    const widths = [25, 12, 14, 14, 15, 20];
+    const widths = [25, 14, 14, 17, 30];
 
     expect(sanitizeSettings({ manageColumnWidths: widths }).manageColumnWidths)
       .toEqual(widths);

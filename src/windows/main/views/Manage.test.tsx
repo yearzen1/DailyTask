@@ -903,7 +903,7 @@ describe("Manage", () => {
     expect(screen.getByText("09/01 – 10/01")).toBeInTheDocument();
 
     fireEvent.change(container.querySelector("[data-edit-name]") as Element, {
-      target: { value: "晨跑" },
+      target: { value: "慢跑" },
     });
     fireEvent.change(container.querySelector("[data-edit-start]") as Element, {
       target: { value: "2026-10-20" },
@@ -912,7 +912,7 @@ describe("Manage", () => {
 
     expect(rename).toHaveBeenCalledWith(
       "t1",
-      "晨跑",
+      "慢跑",
       "2026-11-04",
       "rewrite-current",
     );
@@ -924,7 +924,7 @@ describe("Manage", () => {
     });
     expect(
       container.querySelector('[data-manage-row="t1"]'),
-    ).toHaveTextContent("晨跑");
+    ).toHaveTextContent("慢跑");
   });
 
   it("moves a task to another type from the edit dialog", () => {
@@ -1016,13 +1016,13 @@ describe("Manage", () => {
     ).toBeInTheDocument();
 
     fireEvent.change(container.querySelector("[data-edit-name]") as Element, {
-      target: { value: "晨跑" },
+      target: { value: "慢跑" },
     });
     fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
 
     expect(rename).toHaveBeenCalledWith(
       "t1",
-      "晨跑",
+      "慢跑",
       "2026-11-04",
       "from-today",
     );
@@ -1174,8 +1174,8 @@ describe("Manage", () => {
     fireEvent(handle, pointer("pointerdown", 200));
     fireEvent(handle, pointer("pointermove", 0));
 
-    expect(columnWidths(container)[1]).toBe("16%");
-    expect(columnWidths(container)[2]).toBe("16%");
+    expect(columnWidths(container)[1]).toBe("12%");
+    expect(columnWidths(container)[2]).toBe("20%");
     expect(columnWidths(container)[0]).toBe("24%");
   });
 

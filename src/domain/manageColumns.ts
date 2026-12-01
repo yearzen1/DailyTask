@@ -1,10 +1,9 @@
 /**
- * 任务管理表格的列宽模型：6 列百分比，和 100。
- * 拖动分隔线只改两侧两列，表格总宽恒等于卡片宽；窗口变宽变窄时按比例缩放。
+ * 任务管理表格的列宽模型：5 列百分比，和 100。
+ * 类型由组头承担，不再单独占一列；拖动分隔线只改两侧两列，表格总宽恒等于卡片宽。
  */
 export const MANAGE_COLUMNS = [
   "task",
-  "category",
   "start",
   "end",
   "status",
@@ -13,19 +12,23 @@ export const MANAGE_COLUMNS = [
 
 export type ManageColumnKey = (typeof MANAGE_COLUMNS)[number];
 
-/** 按旧固定宽度换算：832px 内容宽下约为 166 / 92 / 125 / 125 / 133 / 191。 */
+/** 按旧固定宽度去掉「类型」列后等比放大：832px 内容宽下约为 200 / 133 / 133 / 150 / 216。 */
 export const DEFAULT_MANAGE_COLUMN_WIDTHS: readonly number[] = [
-  20, 11, 15, 15, 16, 23,
+  24, 16, 16, 18, 26,
 ];
 
-/** 最小宽之和 78%，任何窗口宽度都留得下。 */
+/** 最小宽之和 71%，任何窗口宽度都留得下。 */
 export const MIN_MANAGE_COLUMN_WIDTHS: readonly number[] = [
-  11, 10, 11, 11, 13, 22,
+  12, 12, 12, 13, 22,
 ];
 
 export const MAX_MANAGE_COLUMN_WIDTHS: readonly number[] = [
-  60, 24, 30, 30, 30, 40,
+  60, 30, 30, 30, 40,
 ];
+
+/** 旧版本 6 列里的「类型」列下标；读取时直接丢掉。 */
+const LEGACY_CATEGORY_INDEX = 1;
+const LEGACY_COLUMN_COUNT = MANAGE_COLUMNS.length + 1;
 
 const FULL_WIDTH = 100;
 /** 存库值的合法区间，超出视为脏数据。 */
@@ -71,13 +74,22 @@ function roundToFullWidth(
 
 /**
  * 校验存库的列宽：形状不对、坏值、越界一律回默认；
+ * 旧版本的 6 段数组先丢掉「类型」列，再等比缩放。
  * 和偏离 100 超过 0.5 时等比缩放。
  */
 export function sanitizeManageColumnWidths(raw: unknown): number[] {
-  if (!Array.isArray(raw) || raw.length !== MANAGE_COLUMNS.length) {
+  if (
+    !Array.isArray(raw) ||
+    (raw.length !== MANAGE_COLUMNS.length &&
+      raw.length !== LEGACY_COLUMN_COUNT)
+  ) {
     return [...DEFAULT_MANAGE_COLUMN_WIDTHS];
   }
-  const values = raw.map((value) =>
+  const legacy =
+    raw.length === LEGACY_COLUMN_COUNT
+      ? raw.filter((_, index) => index !== LEGACY_CATEGORY_INDEX)
+      : raw;
+  const values = legacy.map((value) =>
     typeof value === "number" ? value : Number.NaN,
   );
   if (
