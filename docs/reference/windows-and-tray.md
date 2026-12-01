@@ -29,7 +29,7 @@
 | 装饰 | `decorations:false`、`transparent:true`、圆角 16 |
 | 层级 | `alwaysOnTop` 可配置；`skipTaskbar` |
 | 拖拽 | 标题区 `data-tauri-drag-region`；胶囊拖动后吸附左右边缘 |
-| 落位 | Rust `place_widget` 一次完成 `set_size` + `set_position`，不经过两次 IPC |
+| 落位 | 展开 / 收起走 `place_widget_hidden`（藏窗后 resize 再显示）；启动恢复与拖动吸附走 `place_widget`，一次 `set_size` + `set_position` |
 | 关闭 | 隐藏，可从托盘唤回 |
 
 ### 2.1 展开态内容
@@ -61,6 +61,7 @@
 - 胶囊右键：系统原生菜单，提供「展开挂件 / 隐藏挂件」
 - 无最小化按钮；隐藏挂件走托盘或胶囊右键，二者都销毁挂件窗口
 - 胶囊单击：**展开方向先落位再挂载展开内容，收起方向先换回胶囊再缩窗**；两个方向都只有胶囊经历 resize，不会出现展开内容被挤在 96×36 里的中间帧
+- 落位走 `place_widget_hidden`：**先把窗口藏起来再改尺寸和位置，最后一帧内 `show`**，避免透明窗口重建合成表面时闪一帧
 - 展开 / 收起过渡：面板以停靠侧上角为原点做 160ms 缩放淡入，胶囊同时交叉淡出；收起先用 120ms 让面板缩回胶囊位置、胶囊淡入，再缩窗。`prefers-reduced-motion: reduce` 时直接切换，不等待
 - 胶囊本体固定 88×28 并贴在停靠侧，窗口尺寸变化时它在屏幕上的位置不动
 - 落位失败也要切到目标状态：宁可内容挤压，也不让胶囊点不动
