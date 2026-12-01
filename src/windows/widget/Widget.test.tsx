@@ -19,7 +19,7 @@ import { useTaskTypesStore } from "../../stores/taskTypesStore";
 import { useTasksStore } from "../../stores/tasksStore";
 import { useTodosStore } from "../../stores/todosStore";
 import { CAPSULE_SIDE_KEY, CAPSULE_STORAGE_KEY } from "./capsule";
-import { Widget } from "./Widget";
+import { MENU_PREWARM_DELAY_MS, Widget } from "./Widget";
 
 const windowApi = vi.hoisted(() => ({
   setAlwaysOnTop: vi.fn(async () => undefined),
@@ -46,7 +46,13 @@ const menuApi = vi.hoisted(() => {
   };
 });
 
-const invokeMock = vi.hoisted(() => vi.fn(async () => undefined));
+const invokeMock = vi.hoisted(() =>
+  vi.fn(async (command: string, args?: unknown): Promise<unknown> => {
+    void command;
+    void args;
+    return undefined;
+  }),
+);
 
 const menuActionApi = vi.hoisted(() => ({
   handler: null as null | ((action: unknown) => void),
@@ -101,6 +107,21 @@ vi.mock("../../shared/events", () => ({
 
 const NOW = new Date(2026, 10, 2, 9, 0, 0);
 const TODAY = "2026-11-02";
+
+interface Placement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 落位走 Rust `place_widget`：测试只看这条命令的参数。 */
+function lastPlacement(): Placement | undefined {
+  return invokeMock.mock.calls
+    .filter(([command]) => command === "place_widget")
+    .map(([, args]) => args as Placement)
+    .at(-1);
+}
 const originalSetStatus = useCheckinsStore.getState().setStatus;
 const originalSetValue = useCheckinsStore.getState().setValue;
 const originalSetDone = useTodosStore.getState().setDone;
@@ -189,6 +210,7 @@ describe("Widget", () => {
     menuApi.itemNew.mockClear();
     menuApi.menuNew.mockClear();
     invokeMock.mockClear();
+    invokeMock.mockImplementation(async () => undefined);
     menuActionApi.handler = null;
     menuActionApi.unlisten.mockClear();
     localStorage.removeItem(CAPSULE_STORAGE_KEY);
@@ -541,7 +563,7 @@ describe("Widget", () => {
     expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
   });
 
-  it("prewarms on expand and destroys the menu window on collapse", async () => {
+  it("prewarms the menu only after expanding has been placed", async () => {
     localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
     render(<Widget />);
     await act(async () => undefined);
@@ -549,12 +571,77 @@ describe("Widget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
     await act(async () => undefined);
+
+    // 建窗会占住主线程数百毫秒，必须等落位完成、且不在同一帧触发。
+    expect(lastPlacement()).toMatchObject({ width: 520, height: 720 });
+    expect(invokeMock).not.toHaveBeenCalledWith("ensure_widget_menu");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MENU_PREWARM_DELAY_MS);
+    });
     expect(invokeMock).toHaveBeenCalledWith("ensure_widget_menu");
 
     fireEvent.click(screen.getByRole("button", { name: "收起挂件" }));
     await act(async () => undefined);
     expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
   });
+
+  it("mounts the expanded content only after the window has been placed", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    let deferPlacement = false;
+    let finishPlacement: (() => void) | null = null;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "place_widget" && deferPlacement) {
+        await new Promise<void>((resolve) => {
+          finishPlacement = resolve;
+        });
+      }
+    });
+
+    render(<Widget />);
+    await act(async () => undefined);
+    deferPlacement = true;
+
+    fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
+    await act(async () => undefined);
+
+    // 还没落位：继续显示胶囊，展开内容不挂载，避免被压在 96×36 里。
+    expect(
+      screen.getByRole("button", { name: /展开挂件/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "收起挂件" }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      finishPlacement?.();
+    });
+
+    expect(
+      screen.getByRole("button", { name: "收起挂件" }),
+    ).toBeInTheDocument();
+  });
+
+  it("expands even when the window cannot be placed", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "place_widget") {
+        throw new Error("placement failed");
+      }
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
+    await act(async () => undefined);
+
+    // 点不动比内容挤压更糟：落位失败也要切到展开态。
+    expect(
+      screen.getByRole("button", { name: "收起挂件" }),
+    ).toBeInTheDocument();
+  });
+
 
   it("recycles the menu window after five idle minutes", async () => {
     render(<Widget />);
@@ -719,9 +806,7 @@ describe("Widget", () => {
     expect(emitWidgetExpand).toHaveBeenCalledWith({ source: "widget" });
     await act(async () => undefined);
     expect(windowApi.hide).not.toHaveBeenCalled();
-    expect(windowApi.setSize).toHaveBeenCalledWith(
-      expect.objectContaining({ width: 192, height: 72 }),
-    );
+    expect(lastPlacement()).toMatchObject({ width: 192, height: 72 });
     expect(
       screen.getByRole("button", { name: /展开挂件/ }),
     ).toBeInTheDocument();
@@ -734,11 +819,9 @@ describe("Widget", () => {
     await act(async () => undefined);
 
     // 200% DPI：96×36 逻辑像素 → 192×72 物理像素，贴右边。
-    expect(windowApi.setSize.mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(lastPlacement()).toMatchObject({
       width: 192,
       height: 72,
-    });
-    expect(windowApi.setPosition.mock.calls.at(-1)?.[0]).toMatchObject({
       x: 1920 - 192,
       y: 300,
     });
@@ -750,7 +833,7 @@ describe("Widget", () => {
     fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
     await act(async () => undefined);
 
-    expect(windowApi.setSize.mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(lastPlacement()).toMatchObject({
       width: 520,
       height: 720,
     });
@@ -818,15 +901,26 @@ describe("Widget", () => {
     render(<Widget />);
     await act(async () => undefined);
 
-    expect(windowApi.setSize).toHaveBeenCalledWith(
-      expect.objectContaining({ width: 192, height: 72 }),
-    );
-    expect(windowApi.setPosition).toHaveBeenCalledWith(
-      expect.objectContaining({ x: 0, y: 300 }),
-    );
+    expect(lastPlacement()).toMatchObject({
+      width: 192,
+      height: 72,
+      x: 0,
+      y: 300,
+    });
     expect(
       screen.getByRole("button", { name: /展开挂件/ }),
     ).toHaveAttribute("data-widget-side", "left");
+  });
+
+  it("keeps the capsule at its own size so a resize cannot stretch it", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+
+    // 窗口尺寸变化期间挂件里只剩胶囊，它必须保持 88×28 而不是撑满窗口。
+    expect(
+      screen.getByRole("button", { name: /展开挂件/ }),
+    ).toHaveClass("h-7", "w-[88px]");
   });
 
   it("drags the capsule instead of expanding when the pointer moves", async () => {
