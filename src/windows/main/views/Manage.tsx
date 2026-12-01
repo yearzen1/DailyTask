@@ -278,7 +278,19 @@ export default function Manage() {
           <button
             type="button"
             data-manage-new
-            onClick={() => setCreating(true)}
+            onClick={() => {
+              if (selectedId !== null) {
+                setCollapsed((current) => {
+                  if (!current.has(selectedId)) {
+                    return current;
+                  }
+                  const next = new Set(current);
+                  next.delete(selectedId);
+                  return next;
+                });
+              }
+              setCreating(true);
+            }}
             className="rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
           >
             ＋ {t("manage.new")}
