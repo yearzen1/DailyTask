@@ -129,7 +129,6 @@ export default function Manage() {
   const groups = buildManageGroups(visible, tree);
 
   const [creating, setCreating] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
   const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
   const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
@@ -199,10 +198,7 @@ export default function Manage() {
     persistWidths(next);
   };
 
-  const selectedType = selectedId
-    ? (flat.find((node) => node.type.id === selectedId)?.type ?? null)
-    : null;
-  const defaultTypeId = selectedType?.id ?? flat[0]?.type.id ?? "";
+  const defaultTypeId = flat[0]?.type.id ?? "";
 
   const toggleCollapse = (typeId: string) => {
     setCollapsed((current) => {
@@ -278,19 +274,7 @@ export default function Manage() {
           <button
             type="button"
             data-manage-new
-            onClick={() => {
-              if (selectedId !== null) {
-                setCollapsed((current) => {
-                  if (!current.has(selectedId)) {
-                    return current;
-                  }
-                  const next = new Set(current);
-                  next.delete(selectedId);
-                  return next;
-                });
-              }
-              setCreating(true);
-            }}
+            onClick={() => setCreating(true)}
             className="rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
           >
             ＋ {t("manage.new")}
@@ -343,14 +327,12 @@ export default function Manage() {
                 <TypeGroupHeaderRow
                   group={group}
                   open={!collapsed.has(group.type.id)}
-                  selected={selectedType?.id === group.type.id}
                   dragging={draggingId === group.type.id}
                   drop={
                     dropTarget?.id === group.type.id
                       ? dropTarget.position
                       : null
                   }
-                  onSelect={() => setSelectedId(group.type.id)}
                   onToggle={() => toggleCollapse(group.type.id)}
                   onOpenMenu={(event) => openMenu(event, group.type)}
                   onDragStart={(event) => {
@@ -585,10 +567,8 @@ export default function Manage() {
 function TypeGroupHeaderRow({
   group,
   open,
-  selected,
   dragging,
   drop,
-  onSelect,
   onToggle,
   onOpenMenu,
   onDragStart,
@@ -599,10 +579,8 @@ function TypeGroupHeaderRow({
 }: {
   group: ManageGroup;
   open: boolean;
-  selected: boolean;
   dragging: boolean;
   drop: TypeDropPosition | null;
-  onSelect: () => void;
   onToggle: () => void;
   onOpenMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onDragStart: (event: DragEvent<HTMLTableRowElement>) => void;
@@ -628,7 +606,6 @@ function TypeGroupHeaderRow({
     <tr
       data-manage-group-header={group.type.id}
       data-depth={group.depth}
-      data-selected={selected ? "" : undefined}
       data-dragging={dragging ? "" : undefined}
       data-drop-position={drop ?? undefined}
       draggable
@@ -641,7 +618,7 @@ function TypeGroupHeaderRow({
         if ((event.target as HTMLElement).closest("button")) {
           return;
         }
-        onSelect();
+        onToggle();
       }}
       className={clsx(
         "group/type border-b border-[var(--color-border)] bg-[var(--color-surface-2)]",
@@ -657,10 +634,7 @@ function TypeGroupHeaderRow({
         <div
           data-group-label
           className={clsx(
-            "relative flex h-[34px] items-center gap-2 px-3 text-xs font-semibold",
-            selected
-              ? "text-[var(--color-text)] shadow-[inset_3px_0_0_var(--color-voluntary)]"
-              : "text-[var(--color-text-secondary)]",
+            "relative flex h-[34px] cursor-pointer items-center gap-2 px-3 text-xs font-semibold text-[var(--color-text-secondary)]",
             drop === "inside" &&
               "bg-[color-mix(in_srgb,var(--color-voluntary)_8%,var(--color-surface-2))]",
             drop === "invalid" && "cursor-no-drop",
