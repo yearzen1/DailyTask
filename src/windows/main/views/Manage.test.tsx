@@ -484,56 +484,49 @@ describe("Manage", () => {
     expect(container.querySelectorAll("[data-group-empty]")).toHaveLength(3);
   });
 
-  it("selects a group and defaults the new task type to it", () => {
+  it("toggles a group by clicking its header row", () => {
     const { container } = render(<Manage />);
+
+    expect(
+      container.querySelector('[data-manage-row="t2"]'),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       container.querySelector('[data-manage-group-header="work"]') as Element,
     );
     expect(
-      container.querySelector('[data-manage-group-header="work"]'),
-    ).toHaveAttribute("data-selected");
+      container.querySelector('[data-manage-row="t2"]'),
+    ).not.toBeInTheDocument();
 
-    fireEvent.click(container.querySelector("[data-manage-new]") as Element);
-    expect(container.querySelector('[data-type-picker="new"]')).toHaveValue(
-      "work",
+    fireEvent.click(
+      container.querySelector('[data-manage-group-header="work"]') as Element,
     );
-
-    fireEvent.change(container.querySelector("[data-new-name]") as Element, {
-      target: { value: "复盘" },
-    });
-    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
-
-    expect(create).toHaveBeenCalledWith({
-      name: "复盘",
-      typeId: "work",
-      startDate: "2026-11-04",
-      endDate: null,
-      everyDays: 1,
-    });
+    expect(
+      container.querySelector('[data-manage-row="t2"]'),
+    ).toBeInTheDocument();
   });
 
-  it("expands the selected group before creating a task", () => {
+  it("keeps the group open when opening its menu", () => {
     const { container } = render(<Manage />);
 
     fireEvent.click(
-      container.querySelector('[data-manage-group-header="health"]') as Element,
+      container.querySelector('[data-group-menu="work"]') as Element,
     );
-    fireEvent.click(
-      container.querySelector('[data-group-collapse="health"]') as Element,
-    );
+
+    expect(screen.getByRole("menu", { name: "类型操作" })).toBeInTheDocument();
     expect(
-      container.querySelector('[data-manage-group-header="cardio"]'),
-    ).not.toBeInTheDocument();
+      container.querySelector('[data-manage-row="t2"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("defaults a new task to the first type", () => {
+    const { container } = render(<Manage />);
 
     fireEvent.click(container.querySelector("[data-manage-new]") as Element);
 
-    expect(
-      container.querySelector('[data-manage-group-header="cardio"]'),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector('[data-group-collapse="health"]'),
-    ).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector('[data-type-picker="new"]')).toHaveValue(
+      "voluntary",
+    );
   });
 
   it("creates a top-level type from the header button", () => {
