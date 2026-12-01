@@ -242,7 +242,7 @@ export function Widget() {
         setFadingOut(null);
         setCollapsedGroups(new Set());
         setCollapsed(true);
-        void applyWidgetLayout(true)
+        void applyWidgetLayout(true, undefined, { hideDuringResize: true })
           .then((used) => {
             if (used) {
               writeSidePreference(used);
@@ -259,7 +259,7 @@ export function Widget() {
       return;
     }
 
-    void applyWidgetLayout(false, side)
+    void applyWidgetLayout(false, side, { hideDuringResize: true })
       .then((used) => {
         if (used) {
           writeSidePreference(used);

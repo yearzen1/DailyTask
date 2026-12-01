@@ -145,6 +145,11 @@ export function writeSidePreference(side: WidgetSide): void {
   }
 }
 
+export interface WidgetLayoutOptions {
+  /** 落位期间临时隐藏窗口，避免透明窗口 resize 时闪一帧。 */
+  hideDuringResize?: boolean;
+}
+
 /**
  * 把窗口调成胶囊或展开尺寸并贴到指定侧；不传 side 时按当前窗口中心判断。
  * 尺寸和位置交给 Rust 一次落定，避免两次调用之间出现悬在屏幕外的一帧。
@@ -153,6 +158,7 @@ export function writeSidePreference(side: WidgetSide): void {
 export async function applyWidgetLayout(
   collapsed: boolean,
   requestedSide?: WidgetSide,
+  options: WidgetLayoutOptions = {},
 ): Promise<WidgetSide | null> {
   const appWindow = getCurrentWindow();
   // 三次读取并行；停靠侧已知时不必再读当前尺寸。
@@ -182,12 +188,15 @@ export async function applyWidgetLayout(
     collapsed,
   );
 
-  await invoke("place_widget", {
-    x: placement.x,
-    y: placement.y,
-    width: placement.width,
-    height: placement.height,
-  });
+  await invoke(
+    options.hideDuringResize ? "place_widget_hidden" : "place_widget",
+    {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
+    },
+  );
 
   return side;
 }

@@ -373,6 +373,28 @@ fn place_widget(
     Ok(())
 }
 
+/// 展开 / 收起用：先把窗口藏起来，改完尺寸和位置再显示。
+/// 透明窗口 resize 会重建合成表面，中间帧可能闪一下；藏窗期间没有内容可合成。
+/// `show` 一定要执行，否则挂件会留在隐藏状态。
+#[tauri::command]
+fn place_widget_hidden(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    let window = app
+        .get_webview_window(WIDGET_WINDOW)
+        .ok_or_else(|| "widget window missing".to_string())?;
+    let _ = window.hide();
+    let layout = window
+        .set_size(PhysicalSize::new(width, height))
+        .and_then(|_| window.set_position(PhysicalPosition::new(x, y)));
+    window.show().map_err(|error| error.to_string())?;
+    layout.map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn read_widget_menu(
     state: tauri::State<'_, WidgetMenuState>,
@@ -623,6 +645,7 @@ pub fn run() {
             set_tray_labels,
             hide_widget,
             place_widget,
+            place_widget_hidden,
             ensure_widget_menu,
             open_widget_menu,
             place_widget_menu,
