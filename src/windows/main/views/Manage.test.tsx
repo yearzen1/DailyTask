@@ -37,6 +37,32 @@ function pointer(type: string, clientX: number) {
   return event;
 }
 
+function pointerAt(type: string, clientX: number, clientY: number) {
+  const event = new Event(type, { bubbles: true });
+  Object.defineProperties(event, {
+    clientX: { value: clientX },
+    clientY: { value: clientY },
+    button: { value: 0 },
+    pointerId: { value: 1 },
+  });
+  return event;
+}
+
+function mockRowRect(element: HTMLElement, top: number, height = 34) {
+  element.getBoundingClientRect = () =>
+    ({
+      top,
+      bottom: top + height,
+      height,
+      left: 0,
+      right: 0,
+      width: 0,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    }) as DOMRect;
+}
+
 function mockTableWidth(table: HTMLElement, width: number) {
   table.getBoundingClientRect = () =>
     ({
@@ -668,7 +694,7 @@ describe("Manage", () => {
     expect(assignType).toHaveBeenCalledWith(["t2"], "forced");
   });
 
-  it("moves a type by dragging its group header", () => {
+  it("moves a type after a long press and drag", () => {
     const { container } = render(<Manage />);
     const source = container.querySelector(
       '[data-manage-group-header="health"]',
@@ -676,17 +702,83 @@ describe("Manage", () => {
     const target = container.querySelector(
       '[data-manage-group-header="work"]',
     ) as HTMLElement;
-    const dataTransfer = {
-      setData: vi.fn(),
-      effectAllowed: "",
-      dropEffect: "",
-    };
+    mockRowRect(target, 100);
 
-    fireEvent.dragStart(source, { dataTransfer });
-    fireEvent.dragOver(target, { dataTransfer, clientY: 50 });
-    fireEvent.drop(target, { dataTransfer, clientY: 50 });
+    fireEvent(source, pointerAt("pointerdown", 10, 10));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(source).toHaveAttribute("data-armed");
+
+    fireEvent(source, pointerAt("pointermove", 10, 117));
+    expect(target).toHaveAttribute("data-drop-position", "inside");
+
+    fireEvent(source, pointerAt("pointerup", 10, 117));
 
     expect(moveType).toHaveBeenCalledWith("health", "work", 0);
+  });
+
+  it("does not drag or fold when moving before the long press", () => {
+    const { container } = render(<Manage />);
+    const source = container.querySelector(
+      '[data-manage-group-header="health"]',
+    ) as HTMLElement;
+    const target = container.querySelector(
+      '[data-manage-group-header="work"]',
+    ) as HTMLElement;
+    mockRowRect(target, 100);
+
+    fireEvent(source, pointerAt("pointerdown", 10, 10));
+    fireEvent(source, pointerAt("pointermove", 10, 117));
+    fireEvent(source, pointerAt("pointerup", 10, 117));
+    fireEvent.click(source);
+
+    expect(moveType).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("folds after a long press released in place", () => {
+    const { container } = render(<Manage />);
+    const header = container.querySelector(
+      '[data-manage-group-header="work"]',
+    ) as HTMLElement;
+
+    fireEvent(header, pointerAt("pointerdown", 10, 10));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent(header, pointerAt("pointerup", 10, 10));
+    fireEvent.click(header);
+
+    expect(
+      container.querySelector('[data-manage-row="t2"]'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not fold when the long press turned into a drag", () => {
+    const { container } = render(<Manage />);
+    const source = container.querySelector(
+      '[data-manage-group-header="health"]',
+    ) as HTMLElement;
+    const target = container.querySelector(
+      '[data-manage-group-header="work"]',
+    ) as HTMLElement;
+    mockRowRect(target, 100);
+
+    fireEvent(source, pointerAt("pointerdown", 10, 10));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent(source, pointerAt("pointermove", 10, 117));
+    fireEvent(source, pointerAt("pointerup", 10, 117));
+    fireEvent.click(source);
+
+    expect(moveType).toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).toBeInTheDocument();
   });
 
   it("creates a task with today as the default start date", () => {
