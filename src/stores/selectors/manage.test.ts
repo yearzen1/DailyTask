@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { Task } from "../../domain/types";
-import { buildManageRows, splitManageRows } from "./manage";
+import type { Task, TaskType } from "../../domain/types";
+import {
+  buildManageGroups,
+  buildManageRows,
+  splitManageRows,
+} from "./manage";
 
 const TODAY = "2026-11-04";
 
@@ -9,10 +13,12 @@ function task(
   id: string,
   order: number,
   intervals: { start: string; end: string | null; everyDays?: number }[],
+  typeId = "voluntary",
 ): Task {
   return {
     id,
     name: id,
+    typeId,
     category: "voluntary",
     intervals: intervals.map((interval, index) => ({
       id: `${id}-${index}`,
@@ -20,6 +26,25 @@ function task(
       ...interval,
     })),
     order,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function type(
+  id: string,
+  name: string | null,
+  parentId: string | null,
+  order: number,
+  systemKey: TaskType["systemKey"] = null,
+): TaskType {
+  return {
+    id,
+    name,
+    parentId,
+    order,
+    systemKey,
+    color: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
@@ -119,6 +144,69 @@ describe("buildManageRows", () => {
     const rows = buildManageRows([task("empty", 0, [])], TODAY);
 
     expect(rows[0]).toMatchObject({ status: "disabled", hasOpen: false });
+  });
+});
+
+describe("buildManageGroups", () => {
+  const types = [
+    type("voluntary", null, null, 0, "voluntary"),
+    type("forced", null, null, 1, "forced"),
+    type("health", "健康", "voluntary", 2),
+    type("cardio", "有氧", "health", 0),
+    type("work", "工作", "forced", 3),
+    type("reading", "阅读类型", "forced", 4),
+  ];
+
+  const rows = buildManageRows(
+    [
+      task("a", 0, [{ start: "2026-10-01", end: null }], "cardio"),
+      task("b", 1, [{ start: "2026-10-01", end: null }], "health"),
+      task("c", 2, [{ start: "2026-10-01", end: null }], "voluntary"),
+      task("d", 3, [{ start: "2026-10-01", end: null }], "work"),
+      task("e", 4, [{ start: "2026-09-01", end: "2026-10-01" }], "cardio"),
+    ],
+    TODAY,
+    types,
+  );
+  const { visible } = splitManageRows(rows);
+  const groups = buildManageGroups(visible, types);
+
+  it("returns every type in tree order, including empty ones", () => {
+    expect(groups.map((group) => group.type.id)).toEqual([
+      "voluntary",
+      "health",
+      "cardio",
+      "forced",
+      "work",
+      "reading",
+    ]);
+    expect(groups.map((group) => group.depth)).toEqual([0, 1, 2, 0, 1, 1]);
+  });
+
+  it("keeps only direct non-disabled tasks in each group", () => {
+    expect(groups.map((group) => group.rows.map((row) => row.task.id))).toEqual([
+      ["c"],
+      ["b"],
+      ["a"],
+      [],
+      ["d"],
+      [],
+    ]);
+  });
+
+  it("counts the whole subtree while leaving disabled tasks out", () => {
+    expect(groups.map((group) => group.count)).toEqual([3, 2, 1, 1, 1, 0]);
+  });
+
+  it("marks which types own child groups", () => {
+    expect(groups.map((group) => group.hasChildren)).toEqual([
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
 });
 

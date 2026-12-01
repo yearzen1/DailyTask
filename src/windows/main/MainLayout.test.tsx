@@ -111,7 +111,6 @@ describe("MainLayout", () => {
       "grid",
       "todos",
       "manage",
-      "types",
       "stats",
     ];
     expect(navOrder(container)).toEqual(expected);
@@ -133,7 +132,6 @@ describe("MainLayout", () => {
       "todos",
       "manage",
       "settings",
-      "types",
     ];
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, navOrder: stored },
@@ -156,9 +154,8 @@ describe("MainLayout", () => {
       "todos",
       "manage",
       "stats",
-      "types",
     ];
-    localStorage.setItem(NAV_ORDER_KEY, JSON.stringify(stored));
+    localStorage.setItem(NAV_ORDER_KEY, JSON.stringify([...stored, "types"]));
 
     render(<MainLayout />);
 

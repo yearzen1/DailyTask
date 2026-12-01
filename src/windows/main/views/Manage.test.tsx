@@ -1,8 +1,15 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_SETTINGS, type Interval, type Settings, type Task } from "../../../domain/types";
+import {
+  DEFAULT_SETTINGS,
+  type Interval,
+  type Settings,
+  type Task,
+  type TaskType,
+} from "../../../domain/types";
 import { useSettingsStore } from "../../../stores/settingsStore";
+import { useTaskTypesStore } from "../../../stores/taskTypesStore";
 import { useTasksStore } from "../../../stores/tasksStore";
 import Manage from "./Manage";
 
@@ -13,6 +20,12 @@ const updateSettings = vi.fn(async (patch: Partial<Settings>) => {
     settings: { ...state.settings, ...patch },
   }));
 });
+
+const createType = vi.fn(async () => type("sleep", "睡眠", null, 9));
+const updateType = vi.fn(async () => undefined);
+const moveType = vi.fn(async () => undefined);
+const removeType = vi.fn(async () => undefined);
+const assignType = vi.fn(async () => undefined);
 
 function pointer(type: string, clientX: number) {
   const event = new Event(type, { bubbles: true });
@@ -43,6 +56,25 @@ function columnWidths(container: HTMLElement): string[] {
   return [...container.querySelectorAll("col")].map(
     (col) => (col as HTMLElement).style.width,
   );
+}
+
+function type(
+  id: string,
+  name: string | null,
+  parentId: string | null,
+  order: number,
+  systemKey: TaskType["systemKey"] = null,
+): TaskType {
+  return {
+    id,
+    name,
+    parentId,
+    order,
+    systemKey,
+    color: null,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  };
 }
 
 function withIntervals(taskId: string, change: (task: Task) => Task["intervals"]) {
@@ -83,7 +115,7 @@ const appendInterval = vi.fn(
 const update = vi.fn(
   async (
     taskId: string,
-    patch: { category?: Task["category"]; order?: number },
+    patch: { category?: Task["category"]; typeId?: string; order?: number },
   ) => {
     useTasksStore.setState({
       tasks: useTasksStore
@@ -162,14 +194,15 @@ const create = vi.fn(
 function task(
   id: string,
   name: string,
-  category: Task["category"],
+  typeId: Task["typeId"],
   order: number,
   intervals: { start: string; end: string | null }[],
 ): Task {
   return {
     id,
     name,
-    category,
+    typeId,
+    category: typeId === "work" ? "forced" : "voluntary",
     intervals: intervals.map((interval, index) => ({
       id: `${id}-${index}`,
       taskId: id,
@@ -193,11 +226,31 @@ describe("Manage", () => {
     updateInterval.mockClear();
     remove.mockClear();
     updateSettings.mockClear();
+    createType.mockClear();
+    updateType.mockClear();
+    moveType.mockClear();
+    removeType.mockClear();
+    assignType.mockClear();
 
     useSettingsStore.setState({
       settings: DEFAULT_SETTINGS,
       loaded: true,
       update: updateSettings,
+    });
+    useTaskTypesStore.setState({
+      types: [
+        type("voluntary", null, null, 0, "voluntary"),
+        type("forced", null, null, 1, "forced"),
+        type("health", "健康", "voluntary", 2),
+        type("cardio", "有氧", "health", 0),
+        type("work", "工作", "forced", 3),
+        type("reading", "阅读类型", "forced", 4),
+      ],
+      loaded: true,
+      create: createType,
+      update: updateType,
+      move: moveType,
+      remove: removeType,
     });
     useTasksStore.setState({
       loaded: true,
@@ -208,14 +261,13 @@ describe("Manage", () => {
       rename,
       updateInterval,
       remove,
+      assignType,
       tasks: [
-        task("t1", "跑步", "voluntary", 0, [
+        task("t1", "晨跑", "cardio", 0, [
           { start: "2026-09-01", end: "2026-10-01" },
           { start: "2026-10-16", end: null },
         ]),
-        task("t2", "开会", "forced", 1, [
-          { start: "2026-10-01", end: null },
-        ]),
+        task("t2", "开会", "work", 1, [{ start: "2026-10-01", end: null }]),
         task("t3", "跳绳", "voluntary", 2, [
           { start: "2026-09-01", end: "2026-10-01" },
         ]),
@@ -227,28 +279,76 @@ describe("Manage", () => {
     vi.useRealTimers();
   });
 
-  it("renders running tasks with category, dates and status", () => {
+  it("renders type group headers in tree order with tasks underneath", () => {
     const { container } = render(<Manage />);
 
-    const rows = container.querySelectorAll("[data-manage-row]");
-    expect(rows).toHaveLength(2);
+    const headers = [
+      ...container.querySelectorAll("[data-manage-group-header]"),
+    ].map((element) => element.getAttribute("data-manage-group-header"));
+    expect(headers).toEqual([
+      "voluntary",
+      "health",
+      "cardio",
+      "forced",
+      "work",
+      "reading",
+    ]);
     expect(container.querySelector("header")).toHaveTextContent("3 个任务");
+
+    expect(
+      container.querySelector('[data-manage-group-header="voluntary"]'),
+    ).toHaveTextContent("自愿");
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).toHaveTextContent("1");
 
     const running = container.querySelector(
       '[data-manage-row="t1"]',
     ) as HTMLElement;
-    expect(running).toHaveTextContent("跑步");
-    expect(running).toHaveTextContent("自愿");
+    expect(running).toHaveTextContent("晨跑");
     expect(running).toHaveTextContent("10/16");
     expect(running).toHaveTextContent("进行中");
     expect(running).toHaveTextContent("2 段");
+    expect(running).not.toHaveTextContent("有氧");
 
     expect(
       container.querySelector('[data-manage-row="t2"]'),
-    ).toHaveTextContent("被迫");
-
+    ).toHaveTextContent("开会");
     expect(
       container.querySelector('[data-manage-row="t3"]'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("indents nested groups by depth", () => {
+    const { container } = render(<Manage />);
+
+    expect(
+      container
+        .querySelector('[data-manage-group-header="voluntary"] [data-group-label]')
+        ?.getAttribute("style"),
+    ).toContain("padding-left: 12px");
+    expect(
+      container
+        .querySelector('[data-manage-group-header="health"] [data-group-label]')
+        ?.getAttribute("style"),
+    ).toContain("padding-left: 28px");
+    expect(
+      container
+        .querySelector('[data-manage-group-header="cardio"] [data-group-label]')
+        ?.getAttribute("style"),
+    ).toContain("padding-left: 44px");
+  });
+
+  it("shows a placeholder only for empty leaf types", () => {
+    const { container } = render(<Manage />);
+
+    const placeholders = container.querySelectorAll("[data-group-empty]");
+    expect([...placeholders].map((row) => row.getAttribute("data-group-empty")))
+      .toEqual(["reading"]);
+    expect(placeholders[0]).toHaveTextContent("暂无任务");
+
+    expect(
+      container.querySelector('[data-group-empty="health"]'),
     ).not.toBeInTheDocument();
   });
 
@@ -270,6 +370,31 @@ describe("Manage", () => {
     const cell = name.closest("td") as HTMLElement;
     expect(cell).toHaveClass("py-2");
     expect(cell).not.toHaveClass("h-[38px]");
+  });
+
+  it("collapses a group and hides its descendants", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-collapse="health"]') as Element,
+    );
+
+    expect(
+      container.querySelector('[data-manage-group-header="health"]'),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-manage-group-header="cardio"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-manage-row="t1"]'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      container.querySelector('[data-group-collapse="health"]') as Element,
+    );
+    expect(
+      container.querySelector('[data-manage-row="t1"]'),
+    ).toBeInTheDocument();
   });
 
   it("folds retired tasks into a collapsed group at the bottom", () => {
@@ -299,12 +424,205 @@ describe("Manage", () => {
     expect(container.querySelectorAll("[data-manage-row]")).toHaveLength(2);
   });
 
-  it("shows an empty state without tasks", () => {
+  it("shows every type group when there are no tasks", () => {
     useTasksStore.setState({ tasks: [], loaded: true });
 
-    render(<Manage />);
+    const { container } = render(<Manage />);
 
-    expect(screen.getByText("还没有任务")).toBeInTheDocument();
+    expect(container.querySelector("[data-manage-empty]")).not.toBeInTheDocument();
+    expect(
+      container.querySelectorAll("[data-manage-group-header]"),
+    ).toHaveLength(6);
+    expect(container.querySelectorAll("[data-group-empty]")).toHaveLength(3);
+  });
+
+  it("selects a group and defaults the new task type to it", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-manage-group-header="work"]') as Element,
+    );
+    expect(
+      container.querySelector('[data-manage-group-header="work"]'),
+    ).toHaveAttribute("data-selected");
+
+    fireEvent.click(container.querySelector("[data-manage-new]") as Element);
+    expect(container.querySelector('[data-type-picker="new"]')).toHaveValue(
+      "work",
+    );
+
+    fireEvent.change(container.querySelector("[data-new-name]") as Element, {
+      target: { value: "复盘" },
+    });
+    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
+
+    expect(create).toHaveBeenCalledWith({
+      name: "复盘",
+      typeId: "work",
+      startDate: "2026-11-04",
+      endDate: null,
+      everyDays: 1,
+    });
+  });
+
+  it("creates a top-level type from the header button", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(container.querySelector("[data-manage-new-type]") as Element);
+    expect(screen.getByRole("dialog", { name: "新建类型" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("类型名称"), {
+      target: { value: "睡眠" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建" }));
+
+    expect(createType).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "睡眠", parentId: null }),
+    );
+  });
+
+  it("opens the group menu to edit a type", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-menu="health"]') as Element,
+    );
+    expect(screen.getByRole("menu", { name: "类型操作" })).toBeInTheDocument();
+
+    fireEvent.click(
+      container.querySelector('[data-group-action="edit"]') as Element,
+    );
+    const dialog = screen.getByRole("dialog", { name: "编辑「健康」" });
+    fireEvent.change(within(dialog).getByLabelText("类型名称"), {
+      target: { value: "体魄" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(updateType).toHaveBeenCalledWith("health", {
+      name: "体魄",
+      parentId: "voluntary",
+      color: null,
+    });
+  });
+
+  it("creates a child type under the current group", () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-menu="forced"]') as Element,
+    );
+    fireEvent.click(
+      container.querySelector('[data-group-action="add-child"]') as Element,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "新建类型" });
+    expect(within(dialog).getByLabelText("上级类型")).toHaveValue("forced");
+
+    fireEvent.change(within(dialog).getByLabelText("类型名称"), {
+      target: { value: "睡眠" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    expect(createType).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "睡眠", parentId: "forced" }),
+    );
+  });
+
+  it("deletes an empty type only after confirmation", async () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-menu="reading"]') as Element,
+    );
+    fireEvent.click(
+      container.querySelector('[data-group-action="delete"]') as Element,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "删除「阅读类型」" });
+    await act(async () => {
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "确认删除" }),
+      );
+    });
+
+    expect(removeType).toHaveBeenCalledWith("reading", expect.anything());
+  });
+
+  it("moves existing tasks into a type from the menu", async () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-menu="work"]') as Element,
+    );
+    fireEvent.click(
+      container.querySelector('[data-group-action="add-tasks"]') as Element,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "添加任务到「工作」" });
+    expect(within(dialog).queryByText("开会")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("跳绳")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("晨跑")).toBeInTheDocument();
+
+    fireEvent.click(
+      dialog.querySelector('[data-assign-task="t1"] input') as Element,
+    );
+    await act(async () => {
+      fireEvent.click(dialog.querySelector("[data-assign-submit]") as Element);
+    });
+
+    expect(assignType).toHaveBeenCalledWith(["t1"], "work");
+  });
+
+  it("moves selected direct tasks out to another type", async () => {
+    const { container } = render(<Manage />);
+
+    fireEvent.click(
+      container.querySelector('[data-group-menu="work"]') as Element,
+    );
+    fireEvent.click(
+      container.querySelector('[data-group-action="move-out"]') as Element,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "移出「工作」的任务" });
+    const select = dialog.querySelector(
+      '[data-type-picker="move-out"]',
+    ) as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).not.toContain(
+      "work",
+    );
+
+    fireEvent.click(
+      dialog.querySelector('[data-move-out-task-check="t2"]') as Element,
+    );
+    fireEvent.change(select, { target: { value: "forced" } });
+    await act(async () => {
+      fireEvent.click(
+        dialog.querySelector("[data-move-out-submit]") as Element,
+      );
+    });
+
+    expect(assignType).toHaveBeenCalledWith(["t2"], "forced");
+  });
+
+  it("moves a type by dragging its group header", () => {
+    const { container } = render(<Manage />);
+    const source = container.querySelector(
+      '[data-manage-group-header="health"]',
+    ) as HTMLElement;
+    const target = container.querySelector(
+      '[data-manage-group-header="work"]',
+    ) as HTMLElement;
+    const dataTransfer = {
+      setData: vi.fn(),
+      effectAllowed: "",
+      dropEffect: "",
+    };
+
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer, clientY: 50 });
+    fireEvent.drop(target, { dataTransfer, clientY: 50 });
+
+    expect(moveType).toHaveBeenCalledWith("health", "work", 0);
   });
 
   it("creates a task with today as the default start date", () => {
@@ -417,7 +735,8 @@ describe("Manage", () => {
     });
   });
 
-  it("blocks blank names and closes on cancel", () => {    const { container } = render(<Manage />);
+  it("blocks blank names and closes on cancel", () => {
+    const { container } = render(<Manage />);
 
     fireEvent.click(container.querySelector("[data-manage-new]") as Element);
     expect(container.querySelector("[data-new-submit]")).toBeDisabled();
@@ -435,7 +754,9 @@ describe("Manage", () => {
         '[data-manage-row="t2"] [data-manage-action="stop"]',
       ) as Element,
     );
-    expect(container.querySelector('[data-interval-dialog="stop"]')).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-interval-dialog="stop"]'),
+    ).toBeInTheDocument();
     expect(container.querySelector("[data-interval-date]")).toHaveValue(
       "2026-11-04",
     );
@@ -557,7 +878,9 @@ describe("Manage", () => {
     expect(container.querySelector("[data-interval-error]")).toHaveTextContent(
       "操作失败",
     );
-    expect(container.querySelector('[data-interval-dialog="stop"]')).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-interval-dialog="stop"]'),
+    ).toBeInTheDocument();
   });
 
   it("edits the latest interval and keeps earlier segments read-only", () => {
@@ -612,9 +935,10 @@ describe("Manage", () => {
         '[data-manage-row="t2"] [data-manage-action="edit"]',
       ) as Element,
     );
-    fireEvent.change(container.querySelector('[data-type-picker="edit"]') as Element, {
-      target: { value: "voluntary" },
-    });
+    fireEvent.change(
+      container.querySelector('[data-type-picker="edit"]') as Element,
+      { target: { value: "voluntary" } },
+    );
     fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
 
     expect(update).toHaveBeenCalledWith("t2", { typeId: "voluntary" });
@@ -659,9 +983,7 @@ describe("Manage", () => {
     expect(container.querySelector('[data-name-history="p1"]')).toHaveTextContent(
       "10/01 – 10/31",
     );
-    expect(
-      container.querySelector("[data-edit-name-typo]"),
-    ).toBeChecked();
+    expect(container.querySelector("[data-edit-name-typo]")).toBeChecked();
     expect(
       screen.getByText("只改写当前名字，历史记录仍挂在原名下。"),
     ).toBeInTheDocument();
@@ -688,9 +1010,7 @@ describe("Manage", () => {
     );
 
     fireEvent.click(container.querySelector("[data-edit-name-typo]") as Element);
-    expect(
-      container.querySelector("[data-edit-name-typo]"),
-    ).not.toBeChecked();
+    expect(container.querySelector("[data-edit-name-typo]")).not.toBeChecked();
     expect(
       screen.getByText("改名从今天起生效；今天之前的记录仍显示原名。"),
     ).toBeInTheDocument();
@@ -750,9 +1070,7 @@ describe("Manage", () => {
       "启用区间、名称历史与全部打卡记录会一并删除",
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "取消" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(remove).not.toHaveBeenCalled();
 
@@ -794,7 +1112,7 @@ describe("Manage", () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        manageColumnWidths: [25, 12, 14, 14, 15, 20],
+        manageColumnWidths: [25, 14, 14, 17, 30],
       },
       loaded: true,
       update: updateSettings,
@@ -802,15 +1120,14 @@ describe("Manage", () => {
     const { container } = render(<Manage />);
 
     expect(container.querySelectorAll("[data-manage-col-resize]")).toHaveLength(
-      5,
+      4,
     );
     expect(columnWidths(container)).toEqual([
       "25%",
-      "12%",
       "14%",
       "14%",
-      "15%",
-      "20%",
+      "17%",
+      "30%",
     ]);
   });
 
@@ -821,19 +1138,18 @@ describe("Manage", () => {
       800,
     );
     const handle = container.querySelector(
-      '[data-manage-col-resize="category"]',
+      '[data-manage-col-resize="start"]',
     ) as HTMLElement;
 
     fireEvent(handle, pointer("pointerdown", 100));
     fireEvent(handle, pointer("pointermove", 116));
 
     expect(columnWidths(container)).toEqual([
-      "20%",
-      "13%",
-      "13%",
-      "15%",
-      "16%",
-      "23%",
+      "24%",
+      "18%",
+      "14%",
+      "18%",
+      "26%",
     ]);
     expect(updateSettings).not.toHaveBeenCalled();
 
@@ -841,7 +1157,7 @@ describe("Manage", () => {
 
     expect(updateSettings).toHaveBeenCalledTimes(1);
     expect(updateSettings).toHaveBeenCalledWith({
-      manageColumnWidths: [20, 13, 13, 15, 16, 23],
+      manageColumnWidths: [24, 18, 14, 18, 26],
     });
   });
 
@@ -852,33 +1168,39 @@ describe("Manage", () => {
       800,
     );
     const handle = container.querySelector(
-      '[data-manage-col-resize="category"]',
+      '[data-manage-col-resize="start"]',
     ) as HTMLElement;
 
     fireEvent(handle, pointer("pointerdown", 200));
     fireEvent(handle, pointer("pointermove", 0));
 
-    expect(columnWidths(container)[1]).toBe("10%");
+    expect(columnWidths(container)[1]).toBe("16%");
     expect(columnWidths(container)[2]).toBe("16%");
+    expect(columnWidths(container)[0]).toBe("24%");
   });
 
   it("ignores a drag when the table has no measured width", () => {
     const { container } = render(<Manage />);
-    const handle = container.querySelector(
-      '[data-manage-col-resize="category"]',
-    ) as HTMLElement;
 
-    fireEvent(handle, pointer("pointerdown", 100));
-    fireEvent(handle, pointer("pointermove", 140));
-    fireEvent(handle, pointer("pointerup", 140));
+    fireEvent(
+      container.querySelector('[data-manage-col-resize="start"]') as Element,
+      pointer("pointerdown", 100),
+    );
+    fireEvent(
+      container.querySelector('[data-manage-col-resize="start"]') as Element,
+      pointer("pointermove", 140),
+    );
+    fireEvent(
+      container.querySelector('[data-manage-col-resize="start"]') as Element,
+      pointer("pointerup", 140),
+    );
 
     expect(columnWidths(container)).toEqual([
-      "20%",
-      "11%",
-      "15%",
-      "15%",
+      "24%",
       "16%",
-      "23%",
+      "16%",
+      "18%",
+      "26%",
     ]);
     expect(updateSettings).not.toHaveBeenCalled();
   });
@@ -887,7 +1209,7 @@ describe("Manage", () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        manageColumnWidths: [20, 20, 10, 10, 16, 24],
+        manageColumnWidths: [24, 24, 10, 18, 24],
       },
       loaded: true,
       update: updateSettings,
@@ -895,12 +1217,12 @@ describe("Manage", () => {
     const { container } = render(<Manage />);
 
     fireEvent.doubleClick(
-      container.querySelector('[data-manage-col="category"]') as HTMLElement,
+      container.querySelector('[data-manage-col="start"]') as HTMLElement,
     );
 
     const widths = columnWidths(container);
-    expect(widths[1]).toBe("11%");
-    expect(parseFloat(widths[0])).toBeGreaterThan(20);
+    expect(widths[1]).toBe("16%");
+    expect(parseFloat(widths[0])).toBeGreaterThan(24);
     expect(
       widths.reduce((sum, width) => sum + parseFloat(width), 0),
     ).toBeCloseTo(100, 5);
@@ -911,7 +1233,7 @@ describe("Manage", () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        manageColumnWidths: [20, 20, 10, 10, 16, 24],
+        manageColumnWidths: [24, 24, 10, 18, 24],
       },
       loaded: true,
       update: updateSettings,
@@ -919,12 +1241,10 @@ describe("Manage", () => {
     const { container } = render(<Manage />);
 
     fireEvent.doubleClick(
-      container.querySelector(
-        '[data-manage-col-resize="category"]',
-      ) as HTMLElement,
+      container.querySelector('[data-manage-col-resize="start"]') as HTMLElement,
     );
 
-    expect(columnWidths(container)[1]).toBe("11%");
+    expect(columnWidths(container)[1]).toBe("16%");
     expect(updateSettings).toHaveBeenCalledTimes(1);
   });
 });
