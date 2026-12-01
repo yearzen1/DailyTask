@@ -397,6 +397,54 @@ describe("Manage", () => {
     ).toBeInTheDocument();
   });
 
+  it("collapses a leaf type and hides its own tasks", () => {
+    const { container } = render(<Manage />);
+    const toggle = container.querySelector(
+      '[data-group-collapse="work"]',
+    ) as HTMLElement;
+
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(
+      container.querySelector('[data-manage-row="t2"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-manage-group-header="work"]'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(
+      container.querySelector('[data-manage-row="t2"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the empty placeholder when an empty leaf is collapsed", () => {
+    const { container } = render(<Manage />);
+
+    expect(
+      container.querySelector('[data-group-empty="reading"]'),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      container.querySelector('[data-group-collapse="reading"]') as Element,
+    );
+    expect(
+      container.querySelector('[data-group-empty="reading"]'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives every collapse button a larger hit area", () => {
+    const { container } = render(<Manage />);
+
+    for (const typeId of ["voluntary", "work"]) {
+      const toggle = container.querySelector(
+        `[data-group-collapse="${typeId}"]`,
+      ) as HTMLElement;
+      expect(toggle).toHaveClass("size-6");
+      expect(toggle).toHaveClass("text-xs");
+      expect(toggle).not.toHaveClass("invisible");
+    }
+  });
+
   it("folds retired tasks into a collapsed group at the bottom", () => {
     const { container } = render(<Manage />);
 
