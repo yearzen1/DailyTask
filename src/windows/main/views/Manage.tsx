@@ -4,8 +4,8 @@ import {
   Fragment,
   useEffect,
   useMemo,
+  useRef,
   useState,
-  type DragEvent,
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -76,6 +76,11 @@ import { useColumnResize } from "./useColumnResize";
 const CARD =
   "rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]";
 
+/** 按住这么久才进入抓取状态；短按只折叠，不拖动。 */
+const DRAG_HOLD_MS = 300;
+/** 移动超过这个距离才算拖动，避免手抖把单击变成拖动。 */
+const DRAG_THRESHOLD_PX = 4;
+
 const STATUS_META: Record<
   ManageStatus,
   { labelKey: MessageKey; variant: ChipVariant }
@@ -139,7 +144,23 @@ export default function Manage() {
     id: string;
     position: TypeDropPosition;
   } | null>(null);
+  const [armedId, setArmedId] = useState<string | null>(null);
   const [disabledOpen, setDisabledOpen] = useState(false);
+  const tableRef = useRef<HTMLTableElement | null>(null);
+  const holdTimer = useRef<number | null>(null);
+  const pressRef = useRef<{
+    typeId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    armed: boolean;
+    moved: boolean;
+  } | null>(null);
+  const dropRef = useRef<{
+    id: string;
+    position: TypeDropPosition;
+  } | null>(null);
+  const suppressClick = useRef(false);
 
   const storedWidths = useSettingsStore(
     (state) => state.settings.manageColumnWidths,
@@ -234,6 +255,184 @@ export default function Manage() {
     }
   };
 
+  const clearHold = () => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (holdTimer.current !== null) {
+        window.clearTimeout(holdTimer.current);
+      }
+    },
+    [],
+  );
+
+  const updateDrop = (
+    next: { id: string; position: TypeDropPosition } | null,
+  ) => {
+    dropRef.current = next;
+    setDropTarget(next);
+  };
+
+  const suppressNextClick = () => {
+    suppressClick.current = true;
+    window.setTimeout(() => {
+      suppressClick.current = false;
+    }, 0);
+  };
+
+  const groupHeaderAt = (y: number): HTMLElement | null => {
+    const table = tableRef.current;
+    if (!table) {
+      return null;
+    }
+    for (const node of table.querySelectorAll<HTMLElement>(
+      "[data-manage-group-header]",
+    )) {
+      const rect = node.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) {
+        return node;
+      }
+    }
+    return null;
+  };
+
+  const beginGroupPress = (
+    event: ReactPointerEvent<HTMLTableRowElement>,
+    typeId: string,
+  ) => {
+    if (event.button > 0) {
+      return;
+    }
+    if ((event.target as HTMLElement).closest("button")) {
+      return;
+    }
+    clearHold();
+    suppressClick.current = false;
+    pressRef.current = {
+      typeId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      armed: false,
+      moved: false,
+    };
+    setArmedId(null);
+    updateDrop(null);
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      const press = pressRef.current;
+      if (!press || press.typeId !== typeId) {
+        return;
+      }
+      press.armed = true;
+      setArmedId(typeId);
+    }, DRAG_HOLD_MS);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const moveGroupPress = (
+    event: ReactPointerEvent<HTMLTableRowElement>,
+  ) => {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId) {
+      return;
+    }
+    const dx = event.clientX - press.startX;
+    const dy = event.clientY - press.startY;
+    if (!press.armed) {
+      // 长按尚未成立就移动：视为误触，不再折叠，也不拖动。
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+        press.moved = true;
+        suppressNextClick();
+        clearHold();
+        setArmedId(null);
+      }
+      return;
+    }
+    if (!press.moved) {
+      if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) {
+        return;
+      }
+      press.moved = true;
+      suppressNextClick();
+      setDraggingId(press.typeId);
+    }
+
+    const target = groupHeaderAt(event.clientY);
+    const targetId = target?.getAttribute("data-manage-group-header") ?? null;
+    if (!target || targetId === null || targetId === press.typeId) {
+      updateDrop(null);
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const raw = typeDropZone(event.clientY, rect.top, rect.height);
+    const valid = planTypeMove(tree, press.typeId, targetId, raw) !== null;
+    updateDrop({ id: targetId, position: valid ? raw : "invalid" });
+  };
+
+  const endGroupPress = (
+    event: ReactPointerEvent<HTMLTableRowElement>,
+  ) => {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId) {
+      return;
+    }
+    pressRef.current = null;
+    clearHold();
+    setArmedId(null);
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    if (press.armed && press.moved) {
+      suppressNextClick();
+      const drop = dropRef.current;
+      const target = drop
+        ? (flat.find((node) => node.type.id === drop.id)?.type ?? null)
+        : null;
+      if (drop && target) {
+        dropOn(press.typeId, target, drop.position);
+      }
+    }
+    updateDrop(null);
+    setDraggingId(null);
+  };
+
+  const cancelGroupPress = () => {
+    pressRef.current = null;
+    clearHold();
+    setArmedId(null);
+    setDraggingId(null);
+    updateDrop(null);
+  };
+
+  useEffect(() => {
+    if (draggingId === null) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      pressRef.current = null;
+      if (holdTimer.current !== null) {
+        window.clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
+      setArmedId(null);
+      setDraggingId(null);
+      dropRef.current = null;
+      setDropTarget(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [draggingId]);
+
   const openMenu = (
     event: ReactMouseEvent<HTMLButtonElement>,
     type: TaskType,
@@ -292,6 +491,7 @@ export default function Manage() {
 
       <section className={`${CARD} min-h-0 flex-1 overflow-auto`}>
         <table
+          ref={tableRef}
           data-manage-table
           className={clsx(
             "w-full table-fixed border-collapse text-sm",
@@ -327,6 +527,7 @@ export default function Manage() {
                 <TypeGroupHeaderRow
                   group={group}
                   open={!collapsed.has(group.type.id)}
+                  armed={armedId === group.type.id}
                   dragging={draggingId === group.type.id}
                   drop={
                     dropTarget?.id === group.type.id
@@ -334,70 +535,21 @@ export default function Manage() {
                       : null
                   }
                   onToggle={() => toggleCollapse(group.type.id)}
-                  onOpenMenu={(event) => openMenu(event, group.type)}
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData("text/plain", group.type.id);
-                    event.dataTransfer.effectAllowed = "move";
-                    setDraggingId(group.type.id);
-                  }}
-                  onDragEnd={() => {
-                    setDraggingId(null);
-                    setDropTarget(null);
-                  }}
-                  onDragOver={(event) => {
-                    if (
-                      draggingId === null ||
-                      draggingId === group.type.id
-                    ) {
+                  onRowClick={() => {
+                    if (suppressClick.current) {
+                      suppressClick.current = false;
                       return;
                     }
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const raw = typeDropZone(
-                      event.clientY,
-                      rect.top,
-                      rect.height,
-                    );
-                    const valid =
-                      planTypeMove(tree, draggingId, group.type.id, raw) !==
-                      null;
-                    setDropTarget({
-                      id: group.type.id,
-                      position: valid ? raw : "invalid",
-                    });
-                    if (valid) {
-                      event.preventDefault();
-                      if (event.dataTransfer) {
-                        event.dataTransfer.dropEffect = "move";
-                      }
-                    } else if (event.dataTransfer) {
-                      event.dataTransfer.dropEffect = "none";
-                    }
+                    toggleCollapse(group.type.id);
                   }}
-                  onDragLeave={(event) => {
-                    if (
-                      !event.currentTarget.contains(
-                        event.relatedTarget as Node | null,
-                      )
-                    ) {
-                      setDropTarget((current) =>
-                        current?.id === group.type.id ? null : current,
-                      );
-                    }
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (draggingId !== null) {
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      const position = typeDropZone(
-                        event.clientY,
-                        rect.top,
-                        rect.height,
-                      );
-                      dropOn(draggingId, group.type, position);
-                    }
-                    setDraggingId(null);
-                    setDropTarget(null);
-                  }}
+                  onOpenMenu={(event) => openMenu(event, group.type)}
+                  onPointerDown={(event) =>
+                    beginGroupPress(event, group.type.id)
+                  }
+                  onPointerMove={moveGroupPress}
+                  onPointerUp={endGroupPress}
+                  onPointerCancel={cancelGroupPress}
+                  onLostPointerCapture={cancelGroupPress}
                 />
 
                 {!collapsed.has(group.type.id) ? (
@@ -567,27 +719,31 @@ export default function Manage() {
 function TypeGroupHeaderRow({
   group,
   open,
+  armed,
   dragging,
   drop,
   onToggle,
+  onRowClick,
   onOpenMenu,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDragLeave,
-  onDrop,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+  onLostPointerCapture,
 }: {
   group: ManageGroup;
   open: boolean;
+  armed: boolean;
   dragging: boolean;
   drop: TypeDropPosition | null;
   onToggle: () => void;
+  onRowClick: () => void;
   onOpenMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onDragStart: (event: DragEvent<HTMLTableRowElement>) => void;
-  onDragEnd: () => void;
-  onDragOver: (event: DragEvent<HTMLTableRowElement>) => void;
-  onDragLeave: (event: DragEvent<HTMLTableRowElement>) => void;
-  onDrop: (event: DragEvent<HTMLTableRowElement>) => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLTableRowElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLTableRowElement>) => void;
+  onPointerUp: (event: ReactPointerEvent<HTMLTableRowElement>) => void;
+  onPointerCancel: () => void;
+  onLostPointerCapture: () => void;
 }) {
   const t = useT();
   const name = typeDisplayName(group.type, t);
@@ -606,22 +762,22 @@ function TypeGroupHeaderRow({
     <tr
       data-manage-group-header={group.type.id}
       data-depth={group.depth}
+      data-armed={armed ? "" : undefined}
       data-dragging={dragging ? "" : undefined}
       data-drop-position={drop ?? undefined}
-      draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onLostPointerCapture={onLostPointerCapture}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button")) {
           return;
         }
-        onToggle();
+        onRowClick();
       }}
       className={clsx(
-        "group/type border-b border-[var(--color-border)] bg-[var(--color-surface-2)]",
+        "group/type select-none border-b border-[var(--color-border)] bg-[var(--color-surface-2)]",
         dragging && "opacity-60",
       )}
     >
@@ -634,10 +790,16 @@ function TypeGroupHeaderRow({
         <div
           data-group-label
           className={clsx(
-            "relative flex h-[34px] cursor-pointer items-center gap-2 px-3 text-xs font-semibold text-[var(--color-text-secondary)]",
+            "relative flex h-[34px] select-none items-center gap-2 px-3 text-xs font-semibold text-[var(--color-text-secondary)]",
+            drop === "invalid"
+              ? "cursor-no-drop"
+              : dragging
+                ? "cursor-grabbing"
+                : armed
+                  ? "cursor-grab"
+                  : "cursor-pointer",
             drop === "inside" &&
               "bg-[color-mix(in_srgb,var(--color-voluntary)_8%,var(--color-surface-2))]",
-            drop === "invalid" && "cursor-no-drop",
           )}
           style={{ paddingLeft: 12 + group.depth * 16 }}
         >
@@ -652,7 +814,12 @@ function TypeGroupHeaderRow({
           <span
             aria-hidden="true"
             title={t("manage.group.dragHint")}
-            className="shrink-0 cursor-grab text-[9px] leading-none text-[var(--color-border-strong)] opacity-0 transition-opacity group-hover/type:opacity-100"
+            className={clsx(
+              "shrink-0 cursor-grab text-[9px] leading-none text-[var(--color-border-strong)] transition-opacity",
+              armed || dragging
+                ? "opacity-100"
+                : "opacity-0 group-hover/type:opacity-100",
+            )}
           >
             ⋮⋮
           </span>
