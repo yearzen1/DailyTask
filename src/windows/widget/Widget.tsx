@@ -465,6 +465,7 @@ export function Widget() {
               </WidgetAction>
               <WidgetAction
                 label={t("widget.collapse")}
+                large
                 onClick={() => setCapsule(true)}
               >
                 <path d="M6 3.5L10.5 8 6 12.5" />
@@ -778,14 +779,25 @@ function WidgetCapsule({
 function WidgetAction({
   label,
   active,
+  large = false,
   onClick,
   children,
 }: {
   label: string;
   active?: boolean;
+  /** 收起挂件是主要操作：按钮和图标一起放大，点击区更好点。 */
+  large?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
+  const size = large
+    ? "size-[22px] rounded-[5px]"
+    : "size-[18px] rounded-[4px]";
+  const tone = active
+    ? "bg-[var(--state-active)] text-[var(--color-text)]"
+    : "text-[color-mix(in_srgb,var(--color-text)_55%,transparent)]";
+  const icon = large ? 14 : 12;
+
   return (
     <button
       type="button"
@@ -793,15 +805,11 @@ function WidgetAction({
       aria-label={label}
       aria-pressed={active}
       onClick={onClick}
-      className={
-        active
-          ? "grid size-[18px] place-items-center rounded-[4px] bg-[var(--state-active)] text-[var(--color-text)] hover:bg-[var(--state-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-          : "grid size-[18px] place-items-center rounded-[4px] text-[color-mix(in_srgb,var(--color-text)_55%,transparent)] hover:bg-[var(--state-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-      }
+      className={`grid ${size} place-items-center ${tone} hover:bg-[var(--state-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]`}
     >
       <svg
-        width="12"
-        height="12"
+        width={icon}
+        height={icon}
         viewBox="0 0 16 16"
         fill="none"
         stroke="currentColor"

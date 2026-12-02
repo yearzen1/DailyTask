@@ -1060,6 +1060,22 @@ describe("Widget", () => {
     expect(windowApi.hide).not.toHaveBeenCalled();
   });
 
+  it("gives the collapse action a larger hit area than the other header actions", () => {
+    render(<Widget />);
+
+    const collapse = screen.getByRole("button", { name: "收起挂件" });
+    expect(collapse).toHaveClass("size-[22px]");
+    expect(collapse.querySelector("svg")).toHaveAttribute("width", "14");
+
+    // 另外两个操作保持 18×18，放大只针对收起。
+    expect(screen.getByRole("button", { name: "展开主窗口" })).toHaveClass(
+      "size-[18px]",
+    );
+    expect(screen.getByRole("button", { name: "取消置顶" })).toHaveClass(
+      "size-[18px]",
+    );
+  });
+
   it("shows an empty state when nothing is scheduled", () => {
     useTasksStore.setState({ tasks: [] });
     useCheckinsStore.setState({ byKey: new Map() });

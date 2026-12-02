@@ -587,6 +587,9 @@
   }
   .w-act:hover { background: var(--state-hover); color: var(--color-text); }
   .w-act svg { width: 12px; height: 12px; }
+  /* 收起挂件是主要操作：按钮和图标都放大，点击区更好点。 */
+  .w-act.collapse { width: 22px; height: 22px; border-radius: 5px; }
+  .w-act.collapse svg { width: 14px; height: 14px; }
 
   .w-ring-wrap { flex: none; display: flex; align-items: center; gap: 12px; min-height: 50px; margin: 4px 0; }
   .w-ring-wrap svg { width: 40px; height: 40px; flex: none; }
@@ -1538,7 +1541,7 @@
               <div class="w-actions">
                 <button class="w-act" type="button" title="展开主窗口"><svg><use href="#i-expand"/></svg></button>
                 <button class="w-act" type="button" title="取消置顶"><svg><use href="#i-pin"/></svg></button>
-                <button class="w-act" type="button" title="收起挂件"><svg><use href="#i-collapse"/></svg></button>
+                <button class="w-act collapse" type="button" title="收起挂件"><svg><use href="#i-collapse"/></svg></button>
               </div>
             </div>
 
