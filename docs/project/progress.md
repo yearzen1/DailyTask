@@ -259,6 +259,19 @@
 
 ---
 
+## 21. 未发布：挂件右键菜单请求协议（2026-12-02）
+
+全量校验：`npm run test` **548 passed**、`npm run lint`、`npm run typecheck`、`cargo test --lib widget_menu` **13 passed**、`cargo check`、`npm run docs:check` 全绿。
+
+- 修复挂件右键菜单「幽灵重现」：右键菜单关闭、收起胶囊再展开后，新预热的菜单窗口会读到上一次 payload 并自己显示。根因是「读最近一份 payload」被当成了可重放状态。
+- 新增 `src-tauri/src/widget_menu/` 切片：`session.rs` 纯状态机（`seq` / `request` / `visible` / `got_focus` / `idle_generation`），`mod.rs` 用例服务 + `MenuHost` 端口，`window.rs` Tauri 端口实现 + 闲置计时线程。
+- 协议：`open_widget_menu` 产生请求（Rust 分配 `seq`）；`widget_menu_ready` 幂等交付仍未关闭的请求；`place_widget_menu` / `widget_menu_action` 必须带 `seq`，过期回调一律丢弃；删除 `read_widget_menu`。
+- 关闭统一走 `hide` + 清请求；收起胶囊 / 闲置 5 分钟 / 挂件销毁才 `destroy`。闲置计时从 `Widget.tsx` 移到 Rust，用 generation 防止过期唤醒误伤正在显示的菜单。
+- 前端：`WidgetMenuWindow` 先注册 `widget-menu:open` 监听再报到，按 `seq` 去重；`Widget.tsx` 删掉闲置计时器。
+- 文档：新增 `docs/specs/widget-menu/01-usecases.md` ~ `05-classes.md`，同步 `reference/windows-and-tray.md`、`explanation/architecture.md`。
+
+---
+
 ## 20. 未发布：任务管理与类型页合并（2026-12-01）
 
 - 任务管理与类型页合并成一张按类型树分组的表：类型做组头，任务做行；侧栏移除「类型」入口，`ViewName` 删除 `types`，老导航顺序由 `sanitizeNavOrder` 自动过滤。
