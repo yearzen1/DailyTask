@@ -47,9 +47,8 @@ import {
 const RING_RADIUS = 17;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const TODOS_GROUP_KEY = "__todos";
-/** 展开后等启动稳定再预热；闲置超过这个时间就把菜单窗口还给系统。 */
+/** 展开后等启动稳定再预热；闲置回收由 Rust 侧计时，前端只负责预热时机。 */
 const MENU_PREWARM_MS = 1200;
-const MENU_IDLE_MS = 5 * 60 * 1000;
 /** 从胶囊展开后，等落位和首帧稳定再建菜单窗口，别和窗口 resize 抢主线程。 */
 export const MENU_PREWARM_DELAY_MS = 200;
 /** 展开：面板淡入 + 胶囊淡出；收起：面板淡出 + 胶囊淡入，之后再缩窗。 */
@@ -96,43 +95,21 @@ export function Widget() {
   notifyRef.current = notify;
   const setStatusRef = useRef(setStatus);
   setStatusRef.current = setStatus;
-  const menuIdle = useRef<number | null>(null);
   const prewarmTimer = useRef<number | null>(null);
   const transitionTimer = useRef<number | null>(null);
   const transitioning = useRef(false);
 
-  const clearMenuIdle = useCallback(() => {
-    if (menuIdle.current !== null) {
-      window.clearTimeout(menuIdle.current);
-      menuIdle.current = null;
-    }
-  }, []);
-
   const recycleMenu = useCallback(() => {
-    clearMenuIdle();
     void destroyWidgetMenu().catch((error: unknown) => {
       console.error("[widget] 回收菜单窗口失败", error);
     });
-  }, [clearMenuIdle]);
-
-  /** 每次打开菜单都重新计时；长时间不右键就销毁窗口，不占那一个渲染进程。 */
-  const armMenuIdle = useCallback(() => {
-    clearMenuIdle();
-    menuIdle.current = window.setTimeout(() => {
-      menuIdle.current = null;
-      recycleMenu();
-    }, MENU_IDLE_MS);
-  }, [clearMenuIdle, recycleMenu]);
+  }, []);
 
   const prewarmMenu = useCallback(() => {
-    void ensureWidgetMenu()
-      .then(() => {
-        armMenuIdle();
-      })
-      .catch((error: unknown) => {
-        console.error("[widget] 预热菜单窗口失败", error);
-      });
-  }, [armMenuIdle]);
+    void ensureWidgetMenu().catch((error: unknown) => {
+      console.error("[widget] 预热菜单窗口失败", error);
+    });
+  }, []);
 
   const cancelPrewarm = useCallback(() => {
     if (prewarmTimer.current !== null) {
@@ -199,12 +176,11 @@ export function Widget() {
 
   useEffect(
     () => () => {
-      clearMenuIdle();
       cancelPrewarm();
       clearTransitionTimer();
       void destroyWidgetMenu().catch(() => undefined);
     },
-    [cancelPrewarm, clearMenuIdle, clearTransitionTimer],
+    [cancelPrewarm, clearTransitionTimer],
   );
 
   const toggleGroup = (key: string) => {
@@ -358,13 +334,9 @@ export function Widget() {
       theme,
       clientX: event.clientX,
       clientY: event.clientY,
-    })
-      .then(() => {
-        armMenuIdle();
-      })
-      .catch((error: unknown) => {
-        console.error("[widget] 打开任务菜单失败", error);
-      });
+    }).catch((error: unknown) => {
+      console.error("[widget] 打开任务菜单失败", error);
+    });
   };
 
   const openTodoMenu = (item: DueTodoItem, event: ReactMouseEvent) => {
@@ -377,13 +349,9 @@ export function Widget() {
       theme,
       clientX: event.clientX,
       clientY: event.clientY,
-    })
-      .then(() => {
-        armMenuIdle();
-      })
-      .catch((error: unknown) => {
-        console.error("[widget] 打开待办菜单失败", error);
-      });
+    }).catch((error: unknown) => {
+      console.error("[widget] 打开待办菜单失败", error);
+    });
   };
 
   // 菜单在独立窗口里：点完一项由 Rust 转发回来，这里只负责落库和提示。

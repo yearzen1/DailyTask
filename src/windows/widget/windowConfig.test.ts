@@ -25,6 +25,12 @@ const readJson = (path: string) =>
     app: { windows: WindowConfig[] };
   };
 
+const readRust = (...paths: string[]) =>
+  paths
+    .map((path) => readFileSync(resolve(process.cwd(), path), "utf8"))
+    .join("\n")
+    .replace(/\r\n/g, "\n");
+
 describe("widget window config", () => {
   it("keeps the main window size budget", () => {
     const main = readJson("src-tauri/tauri.conf.json").app.windows.find(
@@ -78,10 +84,11 @@ describe("widget window config", () => {
   });
 
   it("keeps the widget menu in its own transparent window", () => {
-    const rust = readFileSync(
-      resolve(process.cwd(), "src-tauri/src/lib.rs"),
-      "utf8",
-    ).replace(/\r\n/g, "\n");
+    const rust = readRust(
+      "src-tauri/src/lib.rs",
+      "src-tauri/src/widget_menu/mod.rs",
+      "src-tauri/src/widget_menu/window.rs",
+    );
 
     expect(rust).toContain(
       'WebviewUrl::App("index.html?window=widget-menu".into())',
@@ -89,10 +96,31 @@ describe("widget window config", () => {
     expect(rust).toContain(".transparent(true)");
     expect(rust).toContain(".always_on_top(true)");
     expect(rust).toContain(".skip_taskbar(true)");
-    // 窗口只建一次：预热时隐藏，之后复用并推送新数据。
+    // 窗口只建一次：预热时隐藏，之后复用并推送新请求。
     expect(rust).toContain(".visible(false)");
     expect(rust).toContain("fn ensure_widget_menu");
     expect(rust).toContain("fn destroy_widget_menu");
     expect(rust).toContain("WIDGET_MENU_OPEN_EVENT");
+  });
+
+  it("keeps the menu request machine free of the window framework", () => {
+    const session = readRust("src-tauri/src/widget_menu/session.rs");
+    const service = readRust("src-tauri/src/widget_menu/mod.rs");
+
+    // 纯状态机不碰框架，可脱离窗口单测。
+    expect(session).not.toContain("use tauri");
+    expect(session).not.toContain("tauri::");
+    // 端口定义不泄漏外层类型。
+    expect(service).toContain("trait MenuHost");
+    expect(service).not.toContain("WebviewWindow");
+    expect(service).not.toContain("PhysicalPosition");
+  });
+
+  it("drops the old read-the-last-payload entry points", () => {
+    const rust = readRust("src-tauri/src/lib.rs");
+
+    expect(rust).not.toContain("read_widget_menu");
+    expect(rust).not.toContain("fn create_widget_menu_window");
+    expect(rust).toContain("fn widget_menu_ready");
   });
 });

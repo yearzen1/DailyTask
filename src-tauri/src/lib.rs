@@ -1,16 +1,18 @@
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Mutex,
-};
+use std::sync::{Arc, Mutex};
 
-use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize,
-    WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Listener, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindowBuilder,
 };
 use tauri_plugin_sql::{Migration, MigrationKind};
+
+mod widget_menu;
+
+use widget_menu::session::{Action, OpenRequest, Payload, Rect};
+use widget_menu::window::TauriMenuHost;
+use widget_menu::{MenuService, WIDGET_MENU_WINDOW};
 
 const DB_URL: &str = "sqlite:dailytask.db";
 const TRAY_TOGGLE_MAIN: &str = "tray:toggle-main";
@@ -19,76 +21,7 @@ const TRAY_PROGRESS: &str = "tray:progress";
 const TRAY_QUIT: &str = "tray:quit";
 const MAIN_WINDOW: &str = "main";
 const WIDGET_WINDOW: &str = "widget";
-const WIDGET_MENU_WINDOW: &str = "widget-menu";
 const WIDGET_EXPAND_EVENT: &str = "widget:expand";
-const WIDGET_MENU_ACTION_EVENT: &str = "widget:menu-action";
-const WIDGET_MENU_OPEN_EVENT: &str = "widget-menu:open";
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MenuPoint {
-    x: f64,
-    y: f64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MenuRect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WidgetMenuLabels {
-    menu: String,
-    copy: String,
-    status: String,
-    done: String,
-    missed: String,
-    skipped: String,
-    unskip: String,
-    clear: String,
-    close: String,
-}
-
-/// 挂件窗口交给菜单窗口的数据：文案、当前状态和落点信息都由挂件算好，
-/// 菜单窗口不读库，也不初始化 i18n。
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WidgetMenuPayload {
-    request_id: String,
-    kind: String,
-    id: String,
-    name: String,
-    current: Option<String>,
-    theme: String,
-    labels: WidgetMenuLabels,
-    anchor: MenuPoint,
-    widget: MenuRect,
-    work_area: MenuRect,
-    scale_factor: f64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WidgetMenuAction {
-    kind: String,
-    id: String,
-    action: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    copied: Option<bool>,
-}
-
-struct WidgetMenuState {
-    payload: Mutex<Option<WidgetMenuPayload>>,
-    shown: AtomicBool,
-    focused: AtomicBool,
-}
 
 #[derive(Clone)]
 struct TrayLabels {
@@ -240,115 +173,77 @@ fn destroy_window(app: &AppHandle, label: &str) {
 
 /// 胶囊右键「隐藏挂件」：与托盘隐藏走同一条销毁路径，并同步托盘文案。
 #[tauri::command]
-fn hide_widget(app: AppHandle) -> Result<(), String> {
+fn hide_widget(
+    app: AppHandle,
+    menu: tauri::State<'_, Arc<MenuService>>,
+) -> Result<(), String> {
+    let _ = menu.recycle();
     destroy_window(&app, WIDGET_WINDOW);
     destroy_window(&app, WIDGET_MENU_WINDOW);
     sync_tray_labels(&app);
     Ok(())
 }
 
-/// 创建并预热菜单窗口：先隐藏着把 WebView 跑起来，之后右键只更新内容并重新定位。
-fn create_widget_menu_window(
-    app: &AppHandle,
-    position: Option<PhysicalPosition<i32>>,
-) -> Result<(), String> {
-    let window = WebviewWindowBuilder::new(
-        app,
-        WIDGET_MENU_WINDOW,
-        WebviewUrl::App("index.html?window=widget-menu".into()),
-    )
-    .title("DailyTask 菜单")
-    .inner_size(220.0, 260.0)
-    .resizable(false)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .shadow(false)
-    .focused(true)
-    .visible(false)
-    .build()
-    .map_err(|error| {
-        eprintln!("[widget-menu] build failed: {error}");
-        error.to_string()
-    })?;
-
-    // 先落在挂件所在显示器上，保证 DPI 与挂件窗口一致。
-    if let Some(position) = position {
-        let _ = window.set_position(position);
-    }
-
-    Ok(())
-}
-
-/// 预热：挂件挂载后调用一次，把建窗口的几百毫秒挪到用户右键之前。
-#[tauri::command]
-async fn ensure_widget_menu(app: AppHandle) -> Result<(), String> {
-    if app.get_webview_window(WIDGET_MENU_WINDOW).is_some() {
-        return Ok(());
-    }
-    let position = app
-        .get_webview_window(WIDGET_WINDOW)
-        .and_then(|window| window.outer_position().ok());
-    create_widget_menu_window(&app, position)
-}
-
-/// 打开挂件右键菜单：窗口已预热时只更新数据 + 重新定位，不再重建 WebView。
+/// 预热：只建隐藏窗口，不产生任何菜单请求。
 /// 必须用 async：同步命令跑在主线程上，`build()` 会等主线程处理窗口创建而死锁。
 #[tauri::command]
-async fn open_widget_menu(
-    app: AppHandle,
-    state: tauri::State<'_, WidgetMenuState>,
-    payload: WidgetMenuPayload,
+async fn ensure_widget_menu(
+    menu: tauri::State<'_, Arc<MenuService>>,
 ) -> Result<(), String> {
-    let widget_position = app
-        .get_webview_window(WIDGET_WINDOW)
-        .and_then(|window| window.outer_position().ok());
-
-    *state
-        .payload
-        .lock()
-        .map_err(|_| "widget menu payload lock poisoned".to_string())? =
-        Some(payload.clone());
-    state.shown.store(false, Ordering::SeqCst);
-    state.focused.store(false, Ordering::SeqCst);
-
-    if let Some(window) = app.get_webview_window(WIDGET_MENU_WINDOW) {
-        // 隐藏状态下先挪回挂件所在显示器，混合 DPI 时菜单才不会被拉伸。
-        if let Some(position) = widget_position {
-            let _ = window.set_position(position);
-        }
-        app.emit_to(WIDGET_MENU_WINDOW, WIDGET_MENU_OPEN_EVENT, payload)
-            .map_err(|error| error.to_string())?;
-        return Ok(());
-    }
-
-    create_widget_menu_window(&app, widget_position)
+    menu.prewarm()
 }
 
-/// 菜单窗口测完自身尺寸后回报物理像素矩形，这里只负责摆好并显示。
+/// 打开挂件右键菜单：产生新请求；窗口已就绪就直接推送，否则等它报到。
+#[tauri::command]
+async fn open_widget_menu(
+    menu: tauri::State<'_, Arc<MenuService>>,
+    payload: OpenRequest,
+) -> Result<(), String> {
+    menu.open(payload)
+}
+
+/// 菜单窗口报到：幂等返回仍未关闭的请求或 `null`。
+#[tauri::command]
+fn widget_menu_ready(
+    menu: tauri::State<'_, Arc<MenuService>>,
+) -> Result<Option<Payload>, String> {
+    menu.ready()
+}
+
+/// 菜单窗口测完自身尺寸后回报物理像素矩形；`seq` 不匹配的迟到回调会被丢弃。
 #[tauri::command]
 fn place_widget_menu(
-    app: AppHandle,
-    state: tauri::State<'_, WidgetMenuState>,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
+    menu: tauri::State<'_, Arc<MenuService>>,
+    seq: u64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
 ) -> Result<(), String> {
-    let window = app
-        .get_webview_window(WIDGET_MENU_WINDOW)
-        .ok_or_else(|| "widget menu window missing".to_string())?;
-    window
-        .set_size(PhysicalSize::new(width, height))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x, y))
-        .map_err(|error| error.to_string())?;
-    window.show().map_err(|error| error.to_string())?;
-    window.set_focus().map_err(|error| error.to_string())?;
-    state.shown.store(true, Ordering::SeqCst);
-    Ok(())
+    menu.place(
+        seq,
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+    )
+}
+
+#[tauri::command]
+fn close_widget_menu(
+    menu: tauri::State<'_, Arc<MenuService>>,
+) -> Result<(), String> {
+    menu.dismiss()
+}
+
+/// 收起胶囊 / 闲置回收：销毁菜单窗口并清空请求。
+#[tauri::command]
+fn destroy_widget_menu(
+    menu: tauri::State<'_, Arc<MenuService>>,
+) -> Result<(), String> {
+    menu.recycle()
 }
 
 /// 挂件展开 / 收起：尺寸和位置在同一次主线程调用里落定，
@@ -395,47 +290,13 @@ fn place_widget_hidden(
     layout.map_err(|error| error.to_string())
 }
 
-#[tauri::command]
-fn read_widget_menu(
-    state: tauri::State<'_, WidgetMenuState>,
-) -> Option<WidgetMenuPayload> {
-    state
-        .payload
-        .lock()
-        .ok()
-        .and_then(|payload| payload.clone())
-}
-
-#[tauri::command]
-fn close_widget_menu(app: AppHandle, state: tauri::State<'_, WidgetMenuState>) {
-    state.shown.store(false, Ordering::SeqCst);
-    state.focused.store(false, Ordering::SeqCst);
-    if let Some(window) = app.get_webview_window(WIDGET_MENU_WINDOW) {
-        let _ = window.hide();
-    }
-}
-
-/// 收起胶囊 / 闲置回收：直接销毁菜单窗口，把那一个渲染进程还给系统。
-#[tauri::command]
-fn destroy_widget_menu(app: AppHandle, state: tauri::State<'_, WidgetMenuState>) {
-    state.shown.store(false, Ordering::SeqCst);
-    state.focused.store(false, Ordering::SeqCst);
-    destroy_window(&app, WIDGET_MENU_WINDOW);
-}
-
-/// 菜单点完一项：先把动作转发给挂件窗口，再销毁菜单窗口。
+/// 菜单点完一项：状态机校验 `seq` 后转发给挂件窗口，随后关闭菜单。
 #[tauri::command]
 fn widget_menu_action(
-    app: AppHandle,
-    state: tauri::State<'_, WidgetMenuState>,
-    action: WidgetMenuAction,
+    menu: tauri::State<'_, Arc<MenuService>>,
+    action: Action,
 ) -> Result<(), String> {
-    let emitted = app
-        .emit_to(WIDGET_WINDOW, WIDGET_MENU_ACTION_EVENT, action)
-        .map_err(|error| error.to_string());
-    state.shown.store(false, Ordering::SeqCst);
-    destroy_window(&app, WIDGET_MENU_WINDOW);
-    emitted
+    menu.action(action)
 }
 
 /// 显示主窗口时保留挂件，避免桌面快捷入口消失。
@@ -595,11 +456,11 @@ pub fn run() {
                 labels: Mutex::new(TrayLabels::default()),
             });
 
-            app.manage(WidgetMenuState {
-                payload: Mutex::new(None),
-                shown: AtomicBool::new(false),
-                focused: AtomicBool::new(false),
-            });
+            // 菜单窗口的请求协议由 widget_menu 切片托管：宿主先建，再回填弱引用。
+            let menu_host = TauriMenuHost::new(app.handle().clone());
+            let menu_service = Arc::new(MenuService::new(menu_host.clone()));
+            menu_host.bind(&menu_service);
+            app.manage(menu_service);
 
             if let Some(icon) = app.default_window_icon().cloned() {
                 // dev 配置把 productName 改成 “DailyTask Dev”，托盘提示也随之区分。
@@ -648,44 +509,31 @@ pub fn run() {
             place_widget_hidden,
             ensure_widget_menu,
             open_widget_menu,
+            widget_menu_ready,
             place_widget_menu,
-            read_widget_menu,
             close_widget_menu,
             destroy_widget_menu,
             widget_menu_action
         ])
         // 主窗关闭后销毁较大的主 WebView，但保留（或重建）桌面挂件。
         .on_window_event(|window, event| {
-            // 菜单窗口失焦即关闭：点桌面、点别的窗口都算。
+            // 菜单窗口焦点变化交给状态机：拿到过焦点后的失焦才关闭。
             if window.label() == WIDGET_MENU_WINDOW {
-                if let Some(state) = window.try_state::<WidgetMenuState>() {
-                    match event {
-                        tauri::WindowEvent::Focused(true) => {
-                            state.focused.store(true, Ordering::SeqCst);
-                        }
-                        tauri::WindowEvent::Focused(false) => {
-                            // 有些场景窗口拿不到前台焦点，别把刚弹出的菜单直接关掉。
-                            let focused_before =
-                                state.focused.swap(false, Ordering::SeqCst);
-                            if state.shown.load(Ordering::SeqCst) && focused_before {
-                                state.shown.store(false, Ordering::SeqCst);
-                                if let Some(menu) = window
-                                    .app_handle()
-                                    .get_webview_window(WIDGET_MENU_WINDOW)
-                                {
-                                    let _ = menu.hide();
-                                }
-                            }
-                        }
-                        _ => {}
+                if let Some(menu) = window.try_state::<Arc<MenuService>>() {
+                    if let tauri::WindowEvent::Focused(focused) = event {
+                        menu.focus(*focused);
                     }
                 }
             }
-            // 挂件被销毁时菜单不能留在桌面上。
+            // 挂件被销毁时菜单不能留在桌面上；请求也一并清空。
             if window.label() == WIDGET_WINDOW
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
-                destroy_window(window.app_handle(), WIDGET_MENU_WINDOW);
+                if let Some(menu) = window.try_state::<Arc<MenuService>>() {
+                    let _ = menu.recycle();
+                } else {
+                    destroy_window(window.app_handle(), WIDGET_MENU_WINDOW);
+                }
             }
             if matches!(event, tauri::WindowEvent::Focused(true)) {
                 sync_tray_labels(window.app_handle());

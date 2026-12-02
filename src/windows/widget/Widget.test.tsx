@@ -728,44 +728,6 @@ describe("Widget", () => {
   });
 
 
-  it("recycles the menu window after five idle minutes", async () => {
-    render(<Widget />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300);
-    });
-    invokeMock.mockClear();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    });
-
-    expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
-  });
-
-  it("restarts the idle countdown every time the menu opens", async () => {
-    render(<Widget />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300);
-    });
-
-    await act(async () => {
-      fireEvent.contextMenu(
-        screen.getByRole("button", { name: "切换 跑步 状态" }),
-      );
-    });
-    invokeMock.mockClear();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
-    });
-    expect(invokeMock).not.toHaveBeenCalledWith("destroy_widget_menu");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(61 * 1000);
-    });
-    expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
-  });
-
   it("opens the separate menu window for tasks and todos", async () => {
     render(<Widget />);
     await act(async () => undefined);
@@ -815,6 +777,7 @@ describe("Widget", () => {
 
     act(() => {
       menuActionApi.handler?.({
+        seq: 1,
         kind: "task",
         id: "t1",
         action: "status",
@@ -825,6 +788,7 @@ describe("Widget", () => {
 
     act(() => {
       menuActionApi.handler?.({
+        seq: 1,
         kind: "task",
         id: "t2",
         action: "status",
@@ -837,6 +801,7 @@ describe("Widget", () => {
     setStatus.mockClear();
     act(() => {
       menuActionApi.handler?.({
+        seq: 1,
         kind: "todo",
         id: "买猫粮",
         action: "status",
@@ -852,6 +817,7 @@ describe("Widget", () => {
 
     act(() => {
       menuActionApi.handler?.({
+        seq: 1,
         kind: "task",
         id: "t1",
         action: "copy",
@@ -862,6 +828,7 @@ describe("Widget", () => {
 
     act(() => {
       menuActionApi.handler?.({
+        seq: 1,
         kind: "task",
         id: "t1",
         action: "copy",

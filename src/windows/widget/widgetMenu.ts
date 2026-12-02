@@ -22,9 +22,9 @@ export interface WidgetMenuLabels {
   close: string;
 }
 
-/** 从挂件窗口交给菜单窗口的完整数据，菜单不读库、不初始化 i18n。 */
+/** 从挂件窗口交给菜单窗口的请求数据；`seq` 由 Rust 分配，是本次请求的唯一凭证。 */
 export interface WidgetMenuPayload {
-  requestId: string;
+  seq: number;
   kind: WidgetMenuKind;
   id: string;
   name: string;
@@ -76,7 +76,6 @@ export async function openWidgetMenu(
 
   await invoke("open_widget_menu", {
     payload: {
-      requestId: menuRequestId(),
       kind: request.kind,
       id: request.id,
       name: request.name,
@@ -90,8 +89,24 @@ export async function openWidgetMenu(
       widget,
       workArea,
       scaleFactor,
-    } satisfies WidgetMenuPayload,
+    },
   });
+}
+
+/**
+ * 菜单窗口报到：返回仍未关闭的请求，没有就返回 null。
+ * 只有「用户刚右键、还没关闭」的请求会被交付，重建的窗口拿不到历史菜单。
+ */
+export async function readyWidgetMenu(): Promise<WidgetMenuPayload | null> {
+  return invoke<WidgetMenuPayload | null>("widget_menu_ready");
+}
+
+/** 兑现请求：`seq` 不匹配的迟到定位会被 Rust 丢弃。 */
+export async function placeWidgetMenu(
+  seq: number,
+  placement: { x: number; y: number; width: number; height: number },
+): Promise<void> {
+  await invoke("place_widget_menu", { seq, ...placement });
 }
 
 export async function closeWidgetMenu(): Promise<void> {
@@ -108,11 +123,8 @@ export async function destroyWidgetMenu(): Promise<void> {
   await invoke("destroy_widget_menu");
 }
 
-function menuRequestId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 export async function sendWidgetMenuAction(action: {
+  seq: number;
   kind: WidgetMenuKind;
   id: string;
   action: "copy" | "status";

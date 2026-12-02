@@ -48,6 +48,8 @@ export interface WidgetExpand {
 
 /** 挂件菜单窗口点完一项后回传的动作；不是失效信号，但同样集中在这里收发。 */
 export interface WidgetMenuAction {
+  /** Rust 分配的请求序号：过期菜单的动作在 Rust 侧已被丢弃，这里只做类型对齐。 */
+  seq: number;
   kind: "task" | "todo";
   id: string;
   action: "copy" | "status";

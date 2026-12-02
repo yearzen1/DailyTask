@@ -10,7 +10,7 @@ const holder = vi.hoisted(() => ({
 
 const invokeMock = vi.hoisted(() =>
   vi.fn(async (command: string) => {
-    if (command === "read_widget_menu") {
+    if (command === "widget_menu_ready") {
       return holder.payload;
     }
     return undefined;
@@ -27,7 +27,7 @@ vi.mock("../../shared/events", () => ({
 }));
 
 const PAYLOAD = {
-  requestId: "req-1",
+  seq: 7,
   kind: "task",
   id: "t1",
   name: "跑步",
@@ -102,11 +102,25 @@ describe("WidgetMenuWindow", () => {
 
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith("place_widget_menu", {
+        seq: 7,
         x: 1396 - 12,
         y: 388 - 12,
         width: 196 + 24,
         height: 220 + 24,
       }),
+    );
+  });
+
+  it("stays blank when the window reports ready without an open request", async () => {
+    holder.payload = null;
+    render(<WidgetMenuWindow />);
+
+    await act(async () => undefined);
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "place_widget_menu",
+      expect.anything(),
     );
   });
 
@@ -123,7 +137,7 @@ describe("WidgetMenuWindow", () => {
     await act(async () => {
       holder.openHandler?.({
         ...PAYLOAD,
-        requestId: "req-2",
+        seq: 8,
         id: "t2",
         name: "开会",
       });
@@ -133,8 +147,28 @@ describe("WidgetMenuWindow", () => {
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith(
         "place_widget_menu",
-        expect.objectContaining({ width: 220, height: 244 }),
+        expect.objectContaining({ seq: 8, width: 220, height: 244 }),
       ),
+    );
+  });
+
+  it("ignores the same request delivered twice", async () => {
+    await renderMenu();
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "place_widget_menu",
+        expect.anything(),
+      ),
+    );
+    invokeMock.mockClear();
+
+    await act(async () => {
+      holder.openHandler?.(PAYLOAD);
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "place_widget_menu",
+      expect.anything(),
     );
   });
 
@@ -155,6 +189,7 @@ describe("WidgetMenuWindow", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("widget_menu_action", {
       action: {
+        seq: 7,
         kind: "task",
         id: "t1",
         action: "status",
@@ -171,6 +206,7 @@ describe("WidgetMenuWindow", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("widget_menu_action", {
       action: {
+        seq: 7,
         kind: "task",
         id: "t1",
         action: "status",
@@ -195,6 +231,7 @@ describe("WidgetMenuWindow", () => {
     expect(writeText).toHaveBeenCalledWith("跑步");
     expect(invokeMock).toHaveBeenCalledWith("widget_menu_action", {
       action: {
+        seq: 7,
         kind: "task",
         id: "t1",
         action: "copy",

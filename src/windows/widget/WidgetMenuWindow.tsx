@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,
   useEffect,
@@ -15,6 +14,8 @@ import { applyTheme } from "../../ui/theme";
 import { computeMenuPlacement, MENU_SHADOW_PAD } from "./menuPlacement";
 import {
   closeWidgetMenu,
+  placeWidgetMenu,
+  readyWidgetMenu,
   sendWidgetMenuAction,
   type WidgetMenuPayload,
 } from "./widgetMenu";
@@ -27,56 +28,47 @@ const STATUS_ICON: Record<string, string> = {
 };
 
 /**
- * 独立菜单窗口：挂件把数据交给 Rust，这里只负责画和回传动作。
- * 挂件窗口只有 260×360，菜单必须画在窗口外，所以单独开一个透明窗口。
+ * 独立菜单窗口：挂件把请求交给 Rust，这里只负责画和回传动作。
+ *
+ * 窗口启动时先注册 `widget-menu:open` 监听，再调用 `widget_menu_ready` 报到：
+ * 报到只会交付仍未关闭的请求（没有就返回 null），所以被重建的窗口不会
+ * 把上一次的菜单重新弹出来。
  */
 export function WidgetMenuWindow() {
   const [payload, setPayload] = useState<WidgetMenuPayload | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const lastRequest = useRef<string | null>(null);
-  const placedFor = useRef<string | null>(null);
+  const lastSeq = useRef<number | null>(null);
+  const placedFor = useRef<number | null>(null);
 
   const applyPayload = useCallback((next: WidgetMenuPayload) => {
-    if (lastRequest.current === next.requestId) {
+    if (lastSeq.current === next.seq) {
       return;
     }
-    lastRequest.current = next.requestId;
+    lastSeq.current = next.seq;
     applyTheme(next.theme);
     setPayload(next);
   }, []);
 
-  // 首次打开走挂载读取；之后窗口复用，由 Rust 推 `widget-menu:open`。
-  useEffect(() => {
-    let active = true;
-    void invoke<WidgetMenuPayload | null>("read_widget_menu")
-      .then((next) => {
-        if (active && next) {
-          applyPayload(next);
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("[widget-menu] 读取菜单数据失败", error);
-      });
-    return () => {
-      active = false;
-    };
-  }, [applyPayload]);
-
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
-    void onWidgetMenuOpen((next) => {
-      applyPayload(next);
-    })
+    void onWidgetMenuOpen((next) => applyPayload(next))
       .then((fn) => {
         if (cancelled) {
           fn();
           return;
         }
         unlisten = fn;
+        // 监听就绪后才报到，保证之后的 `widget-menu:open` 不会丢。
+        return readyWidgetMenu();
+      })
+      .then((pending) => {
+        if (!cancelled && pending) {
+          applyPayload(pending);
+        }
       })
       .catch((error: unknown) => {
-        console.error("[widget-menu] 监听打开事件失败", error);
+        console.error("[widget-menu] 菜单窗口初始化失败", error);
       });
     return () => {
       cancelled = true;
@@ -85,18 +77,18 @@ export function WidgetMenuWindow() {
   }, [applyPayload]);
 
   useLayoutEffect(() => {
-    if (!payload || placedFor.current === payload.requestId) {
+    if (!payload || placedFor.current === payload.seq) {
       return;
     }
-    const requestId = payload.requestId;
-    placedFor.current = requestId;
+    const seq = payload.seq;
+    placedFor.current = seq;
     let frame = 0;
     let attempts = 0;
 
     // 窗口复用后内容高度会变，每次打开都重新量；先同步量一次，排不出来再等帧。
     const measure = () => {
       const node = card.current;
-      if (!node || placedFor.current !== requestId) {
+      if (!node || placedFor.current !== seq) {
         return;
       }
       const rect = node.getBoundingClientRect();
@@ -115,12 +107,7 @@ export function WidgetMenuWindow() {
         workArea: payload.workArea,
         scaleFactor: payload.scaleFactor,
       });
-      void invoke("place_widget_menu", {
-        x: placement.x,
-        y: placement.y,
-        width: placement.width,
-        height: placement.height,
-      }).catch((error: unknown) => {
+      void placeWidgetMenu(seq, placement).catch((error: unknown) => {
         console.error("[widget-menu] 定位菜单失败", error);
       });
     };
@@ -148,6 +135,7 @@ export function WidgetMenuWindow() {
 
   const runAction = (status: CheckinStatus | null) => {
     void sendWidgetMenuAction({
+      seq: payload.seq,
       kind,
       id: payload.id,
       action: "status",
@@ -161,6 +149,7 @@ export function WidgetMenuWindow() {
     const copied = await copyText(payload.name);
     try {
       await sendWidgetMenuAction({
+        seq: payload.seq,
         kind,
         id: payload.id,
         action: "copy",
