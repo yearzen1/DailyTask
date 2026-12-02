@@ -80,14 +80,31 @@
 | 关闭 | 失焦、`Esc`、`×`、点任一项、点挂件、挂件滚动、挂件收起 / 销毁 |
 | 动作 | 复制在菜单窗口内完成；状态动作经 `widget:menu-action` 回传挂件写库 |
 
-菜单窗口只读挂件传来的 payload（文案、当前状态、落点信息），不打开数据库、不初始化 i18n；样式复用 `MenuSurface` / `MenuItem`，投影用 `--shadow-float`。
+菜单窗口只消费挂件传来的 payload（文案、当前状态、落点信息），不打开数据库、不初始化 i18n；样式复用 `MenuSurface` / `MenuItem`，投影用 `--shadow-float`。
+
+**请求协议（重新设计后）**：
+
+每次右键产生一个请求，由 Rust 自增 `seq`。请求只能通过两条路交付：窗口已就绪时 `emit widget-menu:open`，新窗口挂载时报到 `widget_menu_ready` 拿返回值。**没有「读最近一份 payload」的命令**，所以被重建的窗口拿不到历史请求。`place_widget_menu` 与 `widget_menu_action` 都必须带 `seq`，不匹配一律丢弃。
+
+| 命令 | 语义 |
+|---|---|
+| `ensure_widget_menu` | 预热：只建隐藏窗口，不产生请求 |
+| `open_widget_menu` | 新请求（Rust 分配 `seq`）；窗口已就绪则推送 |
+| `widget_menu_ready` | 新窗口报到；幂等返回仍未关闭的请求或 `null` |
+| `place_widget_menu` | `seq` 匹配才定位、显示、聚焦 |
+| `close_widget_menu` | 关闭：隐藏 + 清请求，窗口保留复用 |
+| `widget_menu_action` | `seq` 匹配且已显示才转发动作，随后关闭 |
+| `destroy_widget_menu` | 回收：销毁窗口 + 清请求 |
 
 **生命周期（速度 / 内存的一对权衡）**：
 
 1. **展开态预热**：挂件挂载且为展开态时等 1.2s；从胶囊展开时等落位完成后再延迟 200ms 才调用 `ensure_widget_menu`，建一个 `visible:false` 的窗口把 WebView 跑热。建窗会占住主线程数百毫秒，必须避开窗口 resize 那一帧，否则展开时内容会被定在原尺寸上卡住。
-2. 每次右键只写入新 payload 并 `emit widget-menu:open`，菜单重渲染 → 同步量尺寸 → `place_widget_menu` 一次性 `set_size` / `set_position` / `show` / `set_focus`。
-3. 关闭走 `hide` 复用；**收起成胶囊、5 分钟没有右键、或挂件销毁时 `destroy`**，把那一个渲染进程还给系统。
+2. 每次右键写入新请求并 `emit widget-menu:open`，菜单重渲染 → 同步量尺寸 → `place_widget_menu(seq, …)` 一次性 `set_size` / `set_position` / `show` / `set_focus`。
+3. 关闭走 `hide` 复用；**收起成胶囊、闲置 5 分钟、或挂件销毁时 `destroy`**，把那一个渲染进程还给系统。闲置计时在 Rust 侧，用 generation 保证过期唤醒不误伤正在显示的菜单。
 4. 换显示器时先在隐藏状态把窗口挪到挂件所在显示器，保证 DPI 与尺寸换算一致。
+5. 菜单窗口的契约是 **先注册 `widget-menu:open` 监听，再调用 `widget_menu_ready`**；这样「已就绪」蕴含「监听可用」，热打开的事件不会丢。
+
+实现与架构约束见 [挂件右键菜单设计](../specs/widget-menu/01-usecases.md)。
 
 实测（开发构建、200% 缩放，右键到菜单窗口可见）：
 
@@ -145,8 +162,8 @@ export const Events = {
 | `todosChanged` | `{ source }` | 主窗/挂件 | 另一窗口 |
 | `settingsChanged` | `{ source }` | 主窗 | 挂件 |
 | `widgetExpand` | `{ source }` | 挂件 | 主窗 |
-| `widgetMenuAction` | `{ kind, id, action, status?, copied? }` | 菜单窗口（经 Rust） | 挂件 |
-| `widgetMenuOpen` | 菜单 payload | Rust | 菜单窗口 |
+| `widgetMenuAction` | `{ seq, kind, id, action, status?, copied? }` | 菜单窗口（经 Rust） | 挂件 |
+| `widgetMenuOpen` | 菜单 payload（含 `seq`） | Rust | 菜单窗口 |
 
 规则：
 
@@ -166,8 +183,8 @@ export const Events = {
 挂件展开按钮     → emit widget:expand → 创建主窗并保留挂件
 托盘左键         → 同时显示主窗与挂件
 单实例第二次启动 → 同时显示主窗与挂件
-挂件销毁         → 一并销毁菜单窗口
-菜单失焦         → 销毁菜单窗口
+挂件销毁         → 一并销毁菜单窗口 + 清空请求
+菜单失焦         → 隐藏菜单窗口 + 清空请求（窗口保留复用）
 ```
 
 ## 6. 跨日刷新

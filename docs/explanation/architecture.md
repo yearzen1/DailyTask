@@ -27,7 +27,11 @@
 ```text
 DailyTask/
 ├─ src-tauri/
-│  ├─ src/lib.rs                     # 插件、迁移、托盘、窗口事件
+│  ├─ src/lib.rs                     # 插件、迁移、托盘、窗口事件、命令壳
+│  ├─ src/widget_menu/               # 挂件右键菜单：请求协议与窗口生命周期
+│  │  ├─ mod.rs                      # 用例服务 + MenuHost 端口
+│  │  ├─ session.rs                  # 纯状态机（零 tauri 依赖，可单测）
+│  │  └─ window.rs                   # Tauri 端口实现 + 闲置计时
 │  ├─ migrations/001_init.sql        # 建表 + 索引（历史）
 │  ├─ migrations/002_checkin_value.sql
 │  ├─ migrations/003_task_interval_every_days.sql
