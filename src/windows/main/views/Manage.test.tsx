@@ -998,6 +998,30 @@ describe("Manage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a future closed range as scheduled without stop or resume", () => {
+    useTasksStore.setState({
+      tasks: [
+        task("t5", "实习专周", "voluntary", 0, [
+          { start: "2026-12-07", end: "2027-01-15" },
+        ]),
+      ],
+    });
+    const { container } = render(<Manage />);
+
+    const row = container.querySelector('[data-manage-row="t5"]') as HTMLElement;
+    expect(row).toHaveAttribute("data-status", "scheduled");
+    expect(row).toHaveTextContent("未开始");
+    expect(
+      row.querySelector('[data-manage-action="stop"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      row.querySelector('[data-manage-action="resume"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      row.querySelector('[data-manage-action="edit"]'),
+    ).toBeInTheDocument();
+  });
+
   it("defaults the re-enable date to the day after the last end", () => {
     useTasksStore.setState({
       tasks: [

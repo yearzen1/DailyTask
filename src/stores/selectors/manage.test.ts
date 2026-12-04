@@ -123,7 +123,9 @@ describe("buildManageRows", () => {
 
     expect(rows[0]).toMatchObject({
       status: "endingToday",
-      hasOpen: false,
+      phase: "endingToday",
+      canStop: false,
+      canResume: true,
       end: "2026-11-04",
     });
   });
@@ -136,14 +138,88 @@ describe("buildManageRows", () => {
 
     expect(rows[0]).toMatchObject({
       status: "endingLater",
-      hasOpen: false,
+      phase: "endingLater",
+      canStop: false,
+      canResume: true,
+    });
+  });
+
+  it("keeps a closed future range scheduled instead of endingLater", () => {
+    const rows = buildManageRows(
+      [
+        task("future-closed", 0, [
+          { start: "2026-12-07", end: "2027-01-15" },
+        ]),
+      ],
+      "2026-12-04",
+    );
+
+    expect(rows[0]).toMatchObject({
+      status: "scheduled",
+      phase: "scheduled",
+      canStop: false,
+      canResume: false,
+    });
+  });
+
+  it("keeps a same-year closed future range scheduled", () => {
+    const rows = buildManageRows(
+      [
+        task("future-closed", 0, [
+          { start: "2026-11-10", end: "2026-11-20" },
+        ]),
+      ],
+      TODAY,
+    );
+
+    expect(rows[0]).toMatchObject({
+      status: "scheduled",
+      canStop: false,
+      canResume: false,
+    });
+  });
+
+  it("keeps a task in a gap scheduled while a future range exists", () => {
+    const rows = buildManageRows(
+      [
+        task("gap", 0, [
+          { start: "2026-09-01", end: "2026-10-01" },
+          { start: "2026-12-01", end: "2026-12-20" },
+        ]),
+      ],
+      TODAY,
+    );
+
+    expect(rows[0]).toMatchObject({
+      status: "scheduled",
+      phase: "scheduled",
+      canStop: false,
+      canResume: false,
+    });
+  });
+
+  it("offers stop only for a running task", () => {
+    const rows = buildManageRows(
+      [task("running", 0, [{ start: "2026-10-01", end: null }])],
+      TODAY,
+    );
+
+    expect(rows[0]).toMatchObject({
+      phase: "active",
+      canStop: true,
+      canResume: false,
     });
   });
 
   it("treats a task with no intervals as disabled", () => {
     const rows = buildManageRows([task("empty", 0, [])], TODAY);
 
-    expect(rows[0]).toMatchObject({ status: "disabled", hasOpen: false });
+    expect(rows[0]).toMatchObject({
+      status: "disabled",
+      phase: "never",
+      canStop: false,
+      canResume: true,
+    });
   });
 });
 
