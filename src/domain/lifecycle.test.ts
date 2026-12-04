@@ -56,13 +56,33 @@ describe("taskLifecycle", () => {
     ).toBe("endingToday");
   });
 
-  it("marks a later end as endingLater", () => {
+  it("marks an interval ending within seven days as endingLater", () => {
     expect(
       taskLifecycle(
-        task([{ start: "2026-10-01", end: "2026-11-20" }]),
+        task([{ start: "2026-10-01", end: "2026-11-11" }]),
         TODAY,
       ).phase,
     ).toBe("endingLater");
+  });
+
+  it("marks an interval ending eight days out as activeUntil", () => {
+    expect(
+      taskLifecycle(
+        task([{ start: "2026-10-01", end: "2026-11-12" }]),
+        TODAY,
+      ).phase,
+    ).toBe("activeUntil");
+  });
+
+  it("keeps a long-running range with a far deadline activeUntil", () => {
+    const lifecycle = taskLifecycle(
+      task([{ start: "2026-11-05", end: "2027-02-15" }]),
+      "2026-12-04",
+    );
+
+    expect(lifecycle.phase).toBe("activeUntil");
+    expect(lifecycle.current?.start).toBe("2026-11-05");
+    expect(lifecycle.latest?.end).toBe("2027-02-15");
   });
 
   it("marks a future open interval as scheduled", () => {
@@ -168,10 +188,20 @@ describe("taskLifecycle", () => {
     ).toBe("ended");
   });
 
-  it("handles a range spanning the new year as endingLater inside the range", () => {
+  it("handles a cross-year range far from its end as activeUntil", () => {
     const lifecycle = taskLifecycle(
       task([{ start: "2026-12-07", end: "2027-01-15" }]),
       "2026-12-31",
+    );
+
+    expect(lifecycle.phase).toBe("activeUntil");
+    expect(lifecycle.current?.start).toBe("2026-12-07");
+  });
+
+  it("handles a cross-year range inside the seven-day window as endingLater", () => {
+    const lifecycle = taskLifecycle(
+      task([{ start: "2026-12-07", end: "2027-01-15" }]),
+      "2027-01-10",
     );
 
     expect(lifecycle.phase).toBe("endingLater");

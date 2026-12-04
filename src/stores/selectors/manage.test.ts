@@ -115,7 +115,7 @@ describe("buildManageRows", () => {
     expect(rows[1].status).toBe("scheduled");
   });
 
-  it("marks a task stopped today as endingToday and offers re-enable", () => {
+  it("marks a task stopped today as endingToday without offering re-enable", () => {
     const rows = buildManageRows(
       [task("ending-today", 0, [{ start: "2026-10-01", end: "2026-11-04" }])],
       TODAY,
@@ -125,14 +125,14 @@ describe("buildManageRows", () => {
       status: "endingToday",
       phase: "endingToday",
       canStop: false,
-      canResume: true,
+      canResume: false,
       end: "2026-11-04",
     });
   });
 
-  it("marks a task with a future end as endingLater", () => {
+  it("marks a task ending within seven days as endingLater", () => {
     const rows = buildManageRows(
-      [task("ending-later", 0, [{ start: "2026-10-01", end: "2026-11-20" }])],
+      [task("ending-later", 0, [{ start: "2026-10-01", end: "2026-11-11" }])],
       TODAY,
     );
 
@@ -140,7 +140,25 @@ describe("buildManageRows", () => {
       status: "endingLater",
       phase: "endingLater",
       canStop: false,
-      canResume: true,
+      canResume: false,
+    });
+  });
+
+  it("keeps a running task with a far deadline active", () => {
+    const rows = buildManageRows(
+      [
+        task("long-run", 0, [
+          { start: "2026-11-05", end: "2027-02-15" },
+        ]),
+      ],
+      "2026-12-04",
+    );
+
+    expect(rows[0]).toMatchObject({
+      status: "active",
+      phase: "activeUntil",
+      canStop: false,
+      canResume: false,
     });
   });
 

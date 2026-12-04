@@ -977,7 +977,7 @@ describe("Manage", () => {
     ).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("shows re-enable and 今日为止 for a task stopped today", () => {
+  it("shows 今日为止 without stop or resume on the last day", () => {
     useTasksStore.setState({
       tasks: [
         task("t5", "晨跑", "voluntary", 0, [
@@ -992,10 +992,37 @@ describe("Manage", () => {
     expect(row).toHaveTextContent("今日为止");
     expect(
       row.querySelector('[data-manage-action="resume"]'),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
     expect(
       row.querySelector('[data-manage-action="stop"]'),
     ).not.toBeInTheDocument();
+    expect(
+      row.querySelector('[data-manage-action="edit"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a running range with a far deadline as active without stop or resume", () => {
+    useTasksStore.setState({
+      tasks: [
+        task("t5", "打嗝100 共100天", "voluntary", 0, [
+          { start: "2026-10-01", end: "2027-02-15" },
+        ]),
+      ],
+    });
+    const { container } = render(<Manage />);
+
+    const row = container.querySelector('[data-manage-row="t5"]') as HTMLElement;
+    expect(row).toHaveAttribute("data-status", "active");
+    expect(row).toHaveTextContent("进行中");
+    expect(
+      row.querySelector('[data-manage-action="stop"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      row.querySelector('[data-manage-action="resume"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      row.querySelector('[data-manage-action="edit"]'),
+    ).toBeInTheDocument();
   });
 
   it("shows a future closed range as scheduled without stop or resume", () => {
@@ -1022,16 +1049,19 @@ describe("Manage", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults the re-enable date to the day after the last end", () => {
+  it("defaults the re-enable date to today for an ended task", () => {
     useTasksStore.setState({
       tasks: [
         task("t5", "晨跑", "voluntary", 0, [
-          { start: "2026-10-01", end: "2026-11-04" },
+          { start: "2026-10-01", end: "2026-10-10" },
         ]),
       ],
     });
     const { container } = render(<Manage />);
 
+    fireEvent.click(
+      container.querySelector("[data-disabled-toggle]") as Element,
+    );
     fireEvent.click(
       container.querySelector(
         '[data-manage-row="t5"] [data-manage-action="resume"]',
@@ -1039,7 +1069,7 @@ describe("Manage", () => {
     );
 
     expect(container.querySelector("[data-interval-date]")).toHaveValue(
-      "2026-11-05",
+      "2026-11-04",
     );
   });
 
