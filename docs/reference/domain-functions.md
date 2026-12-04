@@ -42,8 +42,9 @@ type TaskPhase =
   | "never"        // 没有任何区间
   | "scheduled"    // 今天不在区间内，但未来有区间
   | "active"       // 今天在开放区间内
+  | "activeUntil"  // 今天在区间内，截止日还有 8 天以上
   | "endingToday"  // 今天在区间内，end = today
-  | "endingLater"  // 今天在区间内，end > today
+  | "endingLater"  // 今天在区间内，1 ≤ end - today ≤ 7
   | "ended";       // 所有区间都已结束
 
 interface TaskLifecycle {
@@ -54,7 +55,7 @@ interface TaskLifecycle {
 }
 ```
 
-判定顺序见 [specs/task-lifecycle.md](../specs/task-lifecycle.md)：今天覆盖的段优先，其次未来段，最后才是已停用；`everyDays` 不参与状态判定。
+判定顺序见 [specs/task-lifecycle.md](../specs/task-lifecycle.md)：今天覆盖的段优先，其次未来段，最后才是已停用；`everyDays` 不参与状态判定。「即将停用」只在截止前 `ENDING_SOON_DAYS = 7` 天内出现，`activeUntil` 与 `active` 都映射为界面上的「进行中」。
 
 `isRetired`：`phase === "never" || phase === "ended"` → 已停用；未来才启用的任务不算，空档里还有未来段的任务也不算。
 
