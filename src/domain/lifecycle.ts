@@ -1,10 +1,15 @@
+import { diffDays } from "./date";
 import type { Interval, Task } from "./types";
+
+/** 截止前多少天开始显示「即将停用」；第 7 天仍是，第 8 天回到进行中。 */
+export const ENDING_SOON_DAYS = 7;
 
 /** 任务在某个业务日期所处的阶段；不依赖 everyDays。 */
 export type TaskPhase =
   | "never"
   | "scheduled"
   | "active"
+  | "activeUntil"
   | "endingToday"
   | "endingLater"
   | "ended";
@@ -63,12 +68,16 @@ export function taskLifecycle(task: Task, today: string): TaskLifecycle {
   }
 
   if (current !== null) {
-    const phase: TaskPhase =
-      current.end === null
-        ? "active"
-        : current.end === today
-          ? "endingToday"
-          : "endingLater";
+    let phase: TaskPhase;
+    if (current.end === null) {
+      phase = "active";
+    } else if (current.end === today) {
+      phase = "endingToday";
+    } else if (diffDays(current.end, today) <= ENDING_SOON_DAYS) {
+      phase = "endingLater";
+    } else {
+      phase = "activeUntil";
+    }
     return { phase, current, next: null, latest };
   }
 
@@ -90,6 +99,8 @@ export function taskStatusOf(lifecycle: TaskLifecycle): TaskStatus {
     case "never":
     case "ended":
       return "disabled";
+    case "activeUntil":
+      return "active";
     default:
       return lifecycle.phase;
   }
@@ -100,14 +111,9 @@ export function canStop(lifecycle: TaskLifecycle): boolean {
   return lifecycle.phase === "active";
 }
 
-/** 关闭中的区间、已结束的任务和从未启用的任务可以追加新段。 */
+/** 只有已结束或从未启用的任务显示「重新启用」；仍在进行中的任务用编辑改截止日。 */
 export function canResume(lifecycle: TaskLifecycle): boolean {
-  return (
-    lifecycle.phase === "endingToday" ||
-    lifecycle.phase === "endingLater" ||
-    lifecycle.phase === "ended" ||
-    lifecycle.phase === "never"
-  );
+  return lifecycle.phase === "ended" || lifecycle.phase === "never";
 }
 
 export function isRetiredPhase(phase: TaskPhase): boolean {
