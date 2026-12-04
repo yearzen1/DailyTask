@@ -1595,14 +1595,16 @@ function ManageTableRow({ row, today }: { row: ManageRow; today: string }) {
       </td>
       <td className="px-3">
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            data-manage-action={row.hasOpen ? "stop" : "resume"}
-            onClick={() => setDialog(row.hasOpen ? "stop" : "resume")}
-            className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
-          >
-            {t(row.hasOpen ? "manage.stop" : "manage.resume")}
-          </button>
+          {row.canStop || row.canResume ? (
+            <button
+              type="button"
+              data-manage-action={row.canStop ? "stop" : "resume"}
+              onClick={() => setDialog(row.canStop ? "stop" : "resume")}
+              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
+            >
+              {t(row.canStop ? "manage.stop" : "manage.resume")}
+            </button>
+          ) : null}
           <button
             type="button"
             data-manage-action="edit"

@@ -2,6 +2,14 @@ import { useMemo } from "react";
 
 import { logicalToday } from "../../domain/date";
 import {
+  canResume as canResumeLifecycle,
+  canStop as canStopLifecycle,
+  taskLifecycle,
+  taskStatusOf,
+  type TaskPhase,
+  type TaskStatus,
+} from "../../domain/lifecycle";
+import {
   DEFAULT_TASK_TYPES,
   buildTypeTree,
   flattenTypeTree,
@@ -9,22 +17,19 @@ import {
   resolveTaskTypes,
   type TypeNode,
 } from "../../domain/taskTypes";
-import type { Task, TaskType } from "../../domain/types";
+import type { Interval, Task, TaskType } from "../../domain/types";
 import { useDayNow } from "../dayStore";
 import { useSettingsStore } from "../settingsStore";
 import { useTaskTypesStore } from "../taskTypesStore";
 import { useTasksStore } from "../tasksStore";
 
-export type ManageStatus =
-  | "active"
-  | "scheduled"
-  | "endingToday"
-  | "endingLater"
-  | "disabled";
+export type ManageStatus = TaskStatus;
 
 export interface ManageRow {
   task: Task;
   status: ManageStatus;
+  /** 今天所处的生命周期阶段，和任务表、类型弹窗共用同一判定。 */
+  phase: TaskPhase;
   /** 叶子类型；旧数据回退到内置类型。 */
   type: TaskType;
   /** 从根到叶的完整路径，用于悬停显示与筛选。 */
@@ -34,9 +39,15 @@ export interface ManageRow {
   end: string | null;
   /** 最新一段区间的间隔天数；1 = 每天。 */
   everyDays: number;
-  /** 是否还有未结束（end = null）的区间；决定操作列给「停用」还是「重新启用」。 */
-  hasOpen: boolean;
   intervalCount: number;
+  /** 今天命中的最新一段；未覆盖今天时为 null。 */
+  current: Interval | null;
+  /** 未来最早开始的一段；用于“未开始”提示。 */
+  next: Interval | null;
+  /** 是否显示「停用」：只有当前开放区间可以关。 */
+  canStop: boolean;
+  /** 是否显示「重新启用」：已结束 / 即将结束 / 从未启用。 */
+  canResume: boolean;
 }
 
 /**
@@ -62,43 +73,23 @@ export function buildManageRows(
         pathById.get(typeId) ??
         pathById.get(task.category) ?? [fallback.get(task.category) as TaskType];
       const type = path[path.length - 1];
-      const sorted = [...task.intervals].sort((a, b) =>
-        a.start.localeCompare(b.start),
-      );
-      const latest = sorted[sorted.length - 1] ?? null;
-      const hasOpen = task.intervals.some((interval) => interval.end === null);
-      const end = latest?.end ?? null;
-
-      let status: ManageStatus;
-      if (!latest) {
-        status = "disabled";
-      } else if (!hasOpen) {
-        // 停用日期含当天：end === today 表示今天仍生效、明天起停用。
-        if (end === null) {
-          status = "disabled";
-        } else if (end < today) {
-          status = "disabled";
-        } else if (end === today) {
-          status = "endingToday";
-        } else {
-          status = "endingLater";
-        }
-      } else if (latest.start > today) {
-        status = "scheduled";
-      } else {
-        status = "active";
-      }
+      const lifecycle = taskLifecycle(task, today);
+      const latest = lifecycle.latest;
 
       return {
         task,
-        status,
+        status: taskStatusOf(lifecycle),
+        phase: lifecycle.phase,
         type,
         typePath: path,
         start: latest?.start ?? "",
-        end,
+        end: latest?.end ?? null,
         everyDays: latest?.everyDays ?? 1,
-        hasOpen,
         intervalCount: task.intervals.length,
+        current: lifecycle.current,
+        next: lifecycle.next,
+        canStop: canStopLifecycle(lifecycle),
+        canResume: canResumeLifecycle(lifecycle),
       };
     });
 }
