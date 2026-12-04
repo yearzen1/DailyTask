@@ -97,13 +97,25 @@ isApplicable(intervals, date)
 
 ## 5. 任务状态
 
+状态由任务生命周期统一判定（详见 [specs/task-lifecycle.md](../specs/task-lifecycle.md)），先看今天被哪一段区间覆盖：
+
 | 状态 | 条件 |
 |---|---|
-| `active` | 有开放区间且最新段已开始 |
-| `scheduled` | 最新段 `start > today` |
-| `endingToday` | 无开放区间，`end = today` |
-| `endingLater` | 无开放区间，`end > today` |
-| `disabled` | 无开放区间且 `end < today`，或没有区间 |
+| `active` | 今天在某段区间内，且该段 `end = null` |
+| `endingToday` | 今天在某段区间内，且该段 `end = today` |
+| `endingLater` | 今天在某段区间内，且该段 `end > today` |
+| `scheduled` | 今天不在任何区间内，但存在 `start > today` 的区间 |
+| `disabled` | 今天不在任何区间内，且没有未来区间；或没有任何区间 |
+
+优先级：
+
+1. 今天覆盖的段优先于未来段，即使后面还有新段。
+2. `scheduled` 优先于 `disabled`：空档里还有未来段时任务仍是「未开始」，不提前归入已停用。
+3. 多段重叠时，取 `start` 最晚的覆盖段；排序再按 `end`，`null` 视为最晚。
+4. 未来才开始但已经填了截止日的区间仍然是 `scheduled`，不会因为 `end > today` 被标成 `endingLater`。
+5. `everyDays` 只决定今天是否要打卡，不参与状态判定。
+
+示例：今天 `2026-12-04`，区间 `2026-12-07 – 2027-01-15` 整段都在未来 → `scheduled`（未开始），不是「即将停用」。
 
 ## 6. 删除
 

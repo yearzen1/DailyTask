@@ -29,12 +29,34 @@ range(start: string, end: string): string[]
 isApplicable(intervals: Interval[], date: string): boolean
 applicableTasks(tasks: Task[], date: string): Task[]
 currentInterval(intervals: Interval[], date: string): Interval | null
+taskLifecycle(task: Task, today: string): TaskLifecycle
 isRetired(task: Task, today: string): boolean
 ```
 
 `currentInterval` 返回当天命中的最新一段区间，用于读取截止日期；多段重叠时以 `start` 最晚的为准。
 
-`isRetired`：今天不再适用且所有区间都已结束 → 已停用；未来才启用的任务不算。
+`taskLifecycle` 返回任务在 `today` 的生命周期阶段，任务管理与任务表共用：
+
+```ts
+type TaskPhase =
+  | "never"        // 没有任何区间
+  | "scheduled"    // 今天不在区间内，但未来有区间
+  | "active"       // 今天在开放区间内
+  | "endingToday"  // 今天在区间内，end = today
+  | "endingLater"  // 今天在区间内，end > today
+  | "ended";       // 所有区间都已结束
+
+interface TaskLifecycle {
+  phase: TaskPhase;
+  current: Interval | null; // 今天命中的最新一段
+  next: Interval | null;    // 未来最早开始的一段
+  latest: Interval | null;  // 起止列展示用的最新一段
+}
+```
+
+判定顺序见 [specs/task-lifecycle.md](../specs/task-lifecycle.md)：今天覆盖的段优先，其次未来段，最后才是已停用；`everyDays` 不参与状态判定。
+
+`isRetired`：`phase === "never" || phase === "ended"` → 已停用；未来才启用的任务不算，空档里还有未来段的任务也不算。
 
 规则：
 
