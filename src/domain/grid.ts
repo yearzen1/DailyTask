@@ -1,5 +1,5 @@
-import { isApplicable } from "./applicability";
 import { addDays, diffDays, range } from "./date";
+import { isRetiredPhase, taskLifecycle } from "./lifecycle";
 import { namePeriodsOf } from "./names";
 import {
   DEFAULT_TASK_TYPES,
@@ -93,17 +93,11 @@ export interface GridTypeGroup {
 }
 
 /**
- * 今天不再适用、且所有区间都已结束 → 已停用。
- * 只排到未来再启用的任务不算停用，仍留在原分类里。
+ * 今天不在任何区间，且没有未来区间 → 已停用。
+ * 未来才启用、或空档里还有未来段的任务不算停用。
  */
 export function isRetired(task: Task, today: string): boolean {
-  if (task.intervals.length === 0) {
-    return true;
-  }
-  return (
-    !isApplicable(task.intervals, today) &&
-    task.intervals.every((interval) => interval.end !== null && interval.end < today)
-  );
+  return isRetiredPhase(taskLifecycle(task, today).phase);
 }
 
 export function groupTasks(
