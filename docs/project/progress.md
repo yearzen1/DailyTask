@@ -259,6 +259,18 @@
 
 ---
 
+## 22. v0.1.27 完成记录（2026-12-04）
+
+全量校验：`npm run test` **569 passed**、`npm run lint`、`npm run typecheck`、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.27：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.27>。
+
+- 根因：任务管理状态先看 `hasOpen`，没有开放区间时只比较 `end`，未来才开始但填了截止日的区间因此落到 `endingLater`。
+- 新增 `domain/lifecycle.ts`：先判断今天命中哪一段区间，再按该段 `end` 分流；今天无覆盖时，未来还有区间为 `scheduled`，否则为 `ended`；`everyDays` 不参与状态判定。
+- `isRetired` 改为委托生命周期，任务管理、任务表已停用组、类型移入/移出弹窗共用同一判定，空档里还有未来段的任务不再提前归入已停用。
+- `ManageRow` 用 `phase` / `canStop` / `canResume` 取代 `hasOpen`；「未开始」不再显示停用 / 重新启用，只保留编辑与删除。
+- 文档：新增 `docs/specs/task-lifecycle.md`，同步 `reference/tasks-and-intervals.md`、`reference/domain-functions.md`、`reference/ui-spec.md`。
+
+---
+
 ## 21. v0.1.26 完成记录（2026-12-02）
 
 全量校验：`npm run test` **549 passed**、`npm run lint`、`npm run typecheck`、`cargo test --lib widget_menu` **13 passed**、`cargo check`、`npm run docs:check` 全绿。已发布 v0.1.26：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.26>。
