@@ -4,6 +4,7 @@ import {
   addDays,
   diffDays,
   formatDate,
+  isDateString,
   logicalToday,
   range,
 } from "./date";
@@ -31,6 +32,20 @@ describe("logicalToday", () => {
 describe("formatDate", () => {
   it("uses local calendar date, not UTC", () => {
     expect(formatDate(new Date(2026, 0, 1, 23, 30, 0))).toBe("2026-01-01");
+  });
+});
+
+describe("isDateString", () => {
+  it("accepts real YYYY-MM-DD dates across leap years", () => {
+    expect(isDateString("2026-12-14")).toBe(true);
+    expect(isDateString("2028-02-29")).toBe(true);
+  });
+
+  it("rejects malformed or impossible dates", () => {
+    expect(isDateString("2026-13-01")).toBe(false);
+    expect(isDateString("2026-02-30")).toBe(false);
+    expect(isDateString("2026/12/14")).toBe(false);
+    expect(isDateString("")).toBe(false);
   });
 });
 

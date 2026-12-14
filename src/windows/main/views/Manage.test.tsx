@@ -113,6 +113,15 @@ function withIntervals(taskId: string, change: (task: Task) => Task["intervals"]
   });
 }
 
+/** 假定时器下多次 await 的写库链不会自己跑完，手动把微任务抽干。 */
+async function flushPromises() {
+  await act(async () => {
+    for (let index = 0; index < 12; index += 1) {
+      await Promise.resolve();
+    }
+  });
+}
+
 const closeInterval = vi.fn(async (taskId: string, endDate: string) => {
   withIntervals(taskId, (task) =>
     task.intervals.map((interval) =>
@@ -781,7 +790,7 @@ describe("Manage", () => {
     ).toBeInTheDocument();
   });
 
-  it("creates a task with today as the default start date", () => {
+  it("creates a task with today as the default start date", async () => {
     const { container } = render(<Manage />);
 
     fireEvent.click(container.querySelector("[data-manage-new]") as Element);
@@ -809,6 +818,7 @@ describe("Manage", () => {
     expect(
       container.querySelector('[data-manage-row="created"]'),
     ).toBeInTheDocument();
+    await flushPromises();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -889,6 +899,169 @@ describe("Manage", () => {
       end: null,
       everyDays: 2,
     });
+  });
+
+  it("creates a rotation group with staggered start dates", async () => {
+    const rotationCreate = vi.fn(
+      async (input: {
+        name: string;
+        typeId?: string;
+        category?: Task["category"];
+        startDate: string;
+        endDate?: string | null;
+        everyDays?: number;
+      }): Promise<Task> => {
+        const created: Task = {
+          id: `task-${input.name}`,
+          name: input.name,
+          typeId: input.typeId ?? "voluntary",
+          category: input.category ?? "voluntary",
+          intervals: [
+            {
+              id: `interval-${input.name}`,
+              taskId: `task-${input.name}`,
+              start: input.startDate,
+              end: input.endDate ?? null,
+              everyDays: input.everyDays ?? 1,
+            },
+          ],
+          order: 10,
+          createdAt: "2026-11-04T00:00:00.000Z",
+          updatedAt: "2026-11-04T00:00:00.000Z",
+        };
+        useTasksStore.setState({
+          tasks: [...useTasksStore.getState().tasks, created],
+        });
+        return created;
+      },
+    );
+    useTasksStore.setState({ create: rotationCreate });
+
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector("[data-manage-new-rotation]") as Element,
+    );
+    expect(
+      screen.getByRole("dialog", { name: "新建轮换组" }),
+    ).toBeInTheDocument();
+
+    ["深蹲", "卧推", "硬拉"].forEach((name, index) => {
+      fireEvent.change(
+        container.querySelector(
+          `[data-rotation-name="${index}"]`,
+        ) as Element,
+        { target: { value: name } },
+      );
+    });
+
+    expect(container.querySelector("[data-rotation-preview]")).toHaveTextContent(
+      "深蹲",
+    );
+    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
+    await flushPromises();
+
+    expect(rotationCreate.mock.calls.map(([input]) => input)).toEqual([
+      {
+        name: "深蹲",
+        typeId: "voluntary",
+        startDate: "2026-11-04",
+        endDate: null,
+        everyDays: 3,
+      },
+      {
+        name: "卧推",
+        typeId: "voluntary",
+        startDate: "2026-11-05",
+        endDate: null,
+        everyDays: 3,
+      },
+      {
+        name: "硬拉",
+        typeId: "voluntary",
+        startDate: "2026-11-06",
+        endDate: null,
+        everyDays: 3,
+      },
+    ]);
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rotationGroups: [
+          expect.objectContaining({
+            anchor: "2026-11-04",
+            taskIds: ["task-深蹲", "task-卧推", "task-硬拉"],
+          }),
+        ],
+      }),
+    );
+
+    await flushPromises();
+    expect(
+      container.querySelector('[data-manage-row="task-深蹲"]'),
+    ).toHaveTextContent("轮换 1/3");
+    expect(
+      container.querySelector('[data-manage-row="task-卧推"]'),
+    ).toHaveTextContent("轮换 2/3");
+    expect(
+      container.querySelector('[data-manage-row="task-硬拉"]'),
+    ).toHaveTextContent("轮换 3/3");
+  });
+
+  it("validates rotation names and keeps at least two rows", () => {
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector("[data-manage-new-rotation]") as Element,
+    );
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(3);
+    expect(container.querySelector("[data-new-submit]")).toBeDisabled();
+    expect(
+      screen.queryByText("每个动作都要填名称"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(container.querySelector("[data-rotation-add]") as Element);
+    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(4);
+
+    fireEvent.change(
+      container.querySelector('[data-rotation-name="0"]') as Element,
+      { target: { value: "深蹲" } },
+    );
+    expect(screen.getByText("每个动作都要填名称")).toBeInTheDocument();
+
+    fireEvent.change(
+      container.querySelector('[data-rotation-name="2"]') as Element,
+      { target: { value: "硬拉" } },
+    );
+    fireEvent.change(
+      container.querySelector('[data-rotation-name="3"]') as Element,
+      { target: { value: "划船" } },
+    );
+    expect(screen.getByText("每个动作都要填名称")).toBeInTheDocument();
+
+    fireEvent.change(
+      container.querySelector('[data-rotation-name="1"]') as Element,
+      { target: { value: " 深蹲 " } },
+    );
+    expect(screen.getByText("动作名称不能重复")).toBeInTheDocument();
+    expect(container.querySelector("[data-new-submit]")).toBeDisabled();
+
+    fireEvent.change(
+      container.querySelector('[data-rotation-name="1"]') as Element,
+      { target: { value: "卧推" } },
+    );
+    expect(container.querySelector("[data-new-submit]")).not.toBeDisabled();
+
+    fireEvent.click(
+      container.querySelector("[data-rotation-remove='3']") as Element,
+    );
+    fireEvent.click(
+      container.querySelector("[data-rotation-remove='2']") as Element,
+    );
+    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(2);
+    const removeButtons = [
+      ...dialog.querySelectorAll("[data-rotation-remove]"),
+    ] as HTMLButtonElement[];
+    expect(removeButtons.every((button) => button.disabled)).toBe(true);
   });
 
   it("blocks blank names and closes on cancel", () => {
