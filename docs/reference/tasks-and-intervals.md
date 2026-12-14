@@ -37,6 +37,24 @@
 - 内置类型与自定义类型行为一致，可拖动、嵌套和删除；有任务或子类型时拒绝删除
 - 同一父级下名称唯一；不能把类型挂到自己的子孙下
 
+## 1.6 RotationGroup（轮换组）
+
+轮换组是一组任务按日历轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」。它只是创建期的编排信息：创建时编译成 N 段错开的区间，运行时不参与判定。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | UUID |
+| `anchor` | `YYYY-MM-DD` | 第 1 个成员的出现日 |
+| `taskIds` | string[] | 按轮换顺序排列的任务 id，2–12 个 |
+| `createdAt` | ISO string | |
+| `updatedAt` | ISO string | |
+
+- 第 `i` 个成员的开放区间 `start = anchor + i`，`everyDays = 成员数`
+- 元数据存在 `settings.rotationGroups`，不建表
+- 成员被编辑、停用或删除后组失效：不再显示「轮换 i/n」徽标，任务仍按自己的区间运行
+- 一个任务最多属于一个有效轮换组
+- 详细规则见 [specs/plan-spec.md](../specs/plan-spec.md)
+
 ## 2. Interval
 
 | 字段 | 类型 | 说明 |

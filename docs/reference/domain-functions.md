@@ -13,6 +13,7 @@
 
 ```ts
 formatDate(date: Date): string
+isDateString(value: string): boolean
 logicalToday(now: Date, dayStartHour: number): string
 addDays(date: string, days: number): string
 diffDays(later: string, earlier: string): number
@@ -106,6 +107,43 @@ planTypeMove(types, sourceId, targetId, position): { parentId, index } | null
 - 父组计数聚合整棵子树；父组折叠隐藏全部子孙
 - 旧数据只有 `category` 时按同名内置类型分组
 - 改父级不能形成环；同一父级下名称唯一
+
+## 2.7 计划与轮换
+
+```ts
+interface PlanBase { typeId: string; anchor: string }
+
+type PlanSpec =
+  | { kind: "single"; name: string; everyDays: number; end: string | null } & PlanBase
+  | { kind: "rotation"; names: string[] } & PlanBase;
+
+type PlanError =
+  | "empty-name" | "duplicate-name"
+  | "too-few-members" | "too-many-members"
+  | "bad-anchor" | "missing-type" | "end-before-start";
+
+validatePlan(spec: PlanSpec): PlanError | null
+previewPlan(spec: PlanSpec, days: number): { date: string; label: string }[]
+materializePlan(spec: PlanSpec): {
+  name: string; typeId: string; startDate: string;
+  endDate: string | null; everyDays: number;
+}[]
+
+interface RotationMembership {
+  group: RotationGroup;
+  index: number;
+  size: number;
+}
+
+buildRotationIndex(groups, tasks): Map<string, RotationMembership>
+planBadges(membership, latestEveryDays): PlanBadge[]
+```
+
+- `materializePlan`：`single` → 1 条；`rotation` → N 条，第 `i` 条 `start = anchor + i`、`everyDays = N`
+- `planBadges`：有效轮换组返回 `轮换 i/n`，覆盖 `everyDays` 徽标；组失效后回退到「每 N 天」
+- `buildRotationIndex` 只认全部成员都有对齐开放区间的组；不满足的组不返回，一个任务最多属于一个有效组
+- 运行时判定仍走 `isApplicable` / `applicableTasks`，轮换组不参与
+- 完整契约与验收见 [specs/plan-spec.md](../specs/plan-spec.md)
 
 ## 3. 格子投影
 

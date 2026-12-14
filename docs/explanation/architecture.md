@@ -41,7 +41,7 @@ DailyTask/
 │  └─ tauri.conf.json                # 双窗口尺寸/透明/置顶
 ├─ src/
 │  ├─ main.tsx  App.tsx
-│  ├─ app/                           # init、跨窗口同步、托盘进度/文案、更新检查
+│  ├─ app/                           # 用例编排、init、跨窗口同步、托盘进度/文案、更新检查
 │  ├─ shared/                        # events、i18n、deleteConfirmation、queue
 │  ├─ domain/                        # 纯 TS：types、date、applicability、settle、stats
 │  ├─ db/                            # client、tasks、taskTypes、checkins、todos、settings、backup、transfer
@@ -66,7 +66,7 @@ flowchart LR
   Events[shared/events] -.跨窗口失效信号.-> Store
 ```
 
-- **写**：view → store action → `db/*` → 成功后更新内存 → emit `*Changed`。
+- **写**：view → store action → `db/*` → 成功后更新内存 → emit `*Changed`；跨 store 的用例由 `app/*` 编排。
 - **读**：启动时一次性加载 tasks / taskTypes / checkins / todos / settings；派生值现算不落库。
 - **派生**：今日进度、格子投影、streak、类型树分组由 `domain/*` + `stores/selectors/*` 计算。
 - **启动顺序**：`app/init.ts` 串行加载 settings → tasks → taskTypes → checkins → todos，全部就绪前不渲染业务视图。
@@ -87,8 +87,9 @@ flowchart LR
 三条硬约束：
 
 1. store 之间禁止互相 import；跨领域派生放 `stores/selectors/*`。
-2. `gridZoom` 归 settings，不归 uiStore（持久化配置）。
-3. 打卡只存一份 `Map<"taskId|date", Checkin>`，行列视图由 selector 现建。
+2. 需要同时写多个 store 的用例放 `app/*`（例如 `app/plan.ts` 的 `createPlan`），视图调用用例，用例再调 store。
+3. `gridZoom` 归 settings，不归 uiStore（持久化配置）。
+4. 打卡只存一份 `Map<"taskId|date", Checkin>`，行列视图由 selector 现建。
 
 ## 5. 依赖护栏
 
@@ -99,7 +100,7 @@ ESLint `import/no-restricted-paths` 按目录划 zone：
 { target: "./src/ui",      from: "./src", except: ["./ui", "./shared", "./domain/types"] }
 { target: "./src/db",      from: "./src", except: ["./db", "./domain", "./shared"] }
 { target: "./src/stores",  from: "./src", except: ["./stores", "./db", "./domain", "./shared"] }
-{ target: "./src/windows", from: "./src", except: ["./windows", "./stores", "./domain", "./ui", "./shared"] }
+{ target: "./src/windows", from: "./src", except: ["./windows", "./stores", "./domain", "./ui", "./shared", "./app"] }
 ```
 
 额外规则：
@@ -112,7 +113,7 @@ ESLint `import/no-restricted-paths` 按目录划 zone：
 ## 6. Code review 清单
 
 1. 新派生值落在 `domain/` 或 `stores/selectors/`，不塞进 store action？
-2. store 之间没有互相 import？
+2. store 之间没有互相 import？（跨 store 用例放 `app/*`）
 3. 没有裸写 `new Date()` 当「今天」，一律走 `logicalToday`？
 4. `domain/**` 没有 import React / Tauri / db？
 5. 事件名取自 `Events` 常量，payload 有类型？

@@ -109,6 +109,10 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - `tasks.type_id` 是任务归属的唯一读取来源；`tasks.category` 只作为旧版本兼容列，写入时按类型根节点同步。
 - 删除类型：有直属任务或有子类型时拒绝；空类型才允许删除。
 
+### 2.3 轮换组
+
+轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
+
 ## 3. 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -175,6 +179,7 @@ CASE WHEN status = 'recorded' THEN 'done' ELSE status END
 - 旧 JSON 的 `recorded` 转 `done`
 - 旧 JSON 缺少 `everyDays` 按 `1` 处理
 - 导出不包含备份文件和 WebView localStorage
+- `settings.rotationGroups` 随设置一起导出；没有该键的旧文件按空数组处理
 
 ## 5. 备份
 
