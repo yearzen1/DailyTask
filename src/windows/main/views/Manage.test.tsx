@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SETTINGS,
   type Interval,
+  type RotationGroup,
   type Settings,
   type Task,
   type TaskType,
@@ -116,11 +117,22 @@ function withIntervals(taskId: string, change: (task: Task) => Task["intervals"]
 /** 假定时器下多次 await 的写库链不会自己跑完，手动把微任务抽干。 */
 async function flushPromises() {
   await act(async () => {
-    for (let index = 0; index < 12; index += 1) {
+    for (let index = 0; index < 40; index += 1) {
       await Promise.resolve();
     }
   });
 }
+
+const discardInterval = vi.fn(async (intervalId: string) => {
+  useTasksStore.setState({
+    tasks: useTasksStore.getState().tasks.map((task) => ({
+      ...task,
+      intervals: task.intervals.filter(
+        (interval) => interval.id !== intervalId,
+      ),
+    })),
+  });
+});
 
 const closeInterval = vi.fn(async (taskId: string, endDate: string) => {
   withIntervals(taskId, (task) =>
@@ -226,12 +238,48 @@ const create = vi.fn(
   },
 );
 
+function makeUniqueCreate() {
+  return vi.fn(
+    async (input: {
+      name: string;
+      typeId?: string;
+      category?: Task["category"];
+      startDate: string;
+      endDate?: string | null;
+      everyDays?: number;
+    }): Promise<Task> => {
+      const created: Task = {
+        id: `task-${input.name}`,
+        name: input.name,
+        typeId: input.typeId ?? input.category ?? "voluntary",
+        category: input.category ?? "voluntary",
+        intervals: [
+          {
+            id: `interval-${input.name}`,
+            taskId: `task-${input.name}`,
+            start: input.startDate,
+            end: input.endDate ?? null,
+            everyDays: input.everyDays ?? 1,
+          },
+        ],
+        order: 50,
+        createdAt: "2026-11-04T00:00:00.000Z",
+        updatedAt: "2026-11-04T00:00:00.000Z",
+      };
+      useTasksStore.setState({
+        tasks: [...useTasksStore.getState().tasks, created],
+      });
+      return created;
+    },
+  );
+}
+
 function task(
   id: string,
   name: string,
   typeId: Task["typeId"],
   order: number,
-  intervals: { start: string; end: string | null }[],
+  intervals: { start: string; end: string | null; everyDays?: number }[],
 ): Task {
   return {
     id,
@@ -260,6 +308,7 @@ describe("Manage", () => {
     rename.mockClear();
     updateInterval.mockClear();
     remove.mockClear();
+    discardInterval.mockClear();
     updateSettings.mockClear();
     createType.mockClear();
     updateType.mockClear();
@@ -296,6 +345,7 @@ describe("Manage", () => {
       rename,
       updateInterval,
       remove,
+      discardInterval,
       assignType,
       tasks: [
         task("t1", "晨跑", "cardio", 0, [
@@ -1004,6 +1054,158 @@ describe("Manage", () => {
     expect(
       container.querySelector('[data-manage-row="task-硬拉"]'),
     ).toHaveTextContent("轮换 3/3");
+  });
+
+  it("creates multiple exercises per day", async () => {
+    const uniqueCreate = makeUniqueCreate();
+    useTasksStore.setState({ create: uniqueCreate });
+
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector("[data-manage-new-rotation]") as Element,
+    );
+
+    ["深蹲", "卧推", "硬拉"].forEach((name, index) => {
+      fireEvent.change(
+        container.querySelector(
+          `[data-rotation-name="${index}"]`,
+        ) as Element,
+        { target: { value: name } },
+      );
+    });
+    fireEvent.change(
+      container.querySelector("[data-rotation-per-day]") as Element,
+      { target: { value: "2" } },
+    );
+    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
+    await flushPromises();
+
+    expect(
+      uniqueCreate.mock.calls.map(([input]) => [
+        input.startDate,
+        input.everyDays,
+      ]),
+    ).toEqual([
+      ["2026-11-04", 2],
+      ["2026-11-04", 2],
+      ["2026-11-05", 2],
+    ]);
+    expect(
+      container.querySelector('[data-manage-row="task-深蹲"]'),
+    ).toHaveTextContent("每天 2 个");
+    expect(
+      container.querySelector('[data-rotation-per-day-badge="2"]'),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(
+        '[data-manage-row="task-深蹲"] [data-rotation-edit]',
+      ),
+    ).toHaveTextContent("轮换 1/3");
+  });
+
+  it("edits a rotation group from the next cycle", async () => {
+    const group: RotationGroup = {
+      id: "g1",
+      anchor: "2026-11-04",
+      perDay: 1,
+      taskIds: ["ra", "rb", "rc"],
+      createdAt: "2026-11-04T00:00:00.000Z",
+      updatedAt: "2026-11-04T00:00:00.000Z",
+    };
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, rotationGroups: [group] },
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "voluntary", 10, [
+          { start: "2026-11-04", end: null, everyDays: 3 },
+        ]),
+        task("rb", "卧推", "voluntary", 11, [
+          { start: "2026-11-05", end: null, everyDays: 3 },
+        ]),
+        task("rc", "硬拉", "voluntary", 12, [
+          { start: "2026-11-06", end: null, everyDays: 3 },
+        ]),
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    const chip = container.querySelector(
+      '[data-manage-row="ra"] [data-rotation-edit]',
+    ) as Element;
+    expect(chip).toHaveTextContent("轮换 1/3");
+    fireEvent.click(chip);
+
+    expect(
+      screen.getByRole("dialog", { name: "编辑轮换组" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[data-rotation-effective]")).toHaveTextContent(
+      "11/07 起生效",
+    );
+    expect(
+      container.querySelector("[data-edit-rotation-preview]"),
+    ).toHaveTextContent("深蹲");
+
+    fireEvent.click(container.querySelector('[data-rotation-up="2"]') as Element);
+    fireEvent.click(
+      container.querySelector("[data-edit-rotation-save]") as Element,
+    );
+    await flushPromises();
+
+    expect(closeInterval.mock.calls).toEqual([
+      ["ra", "2026-11-06"],
+      ["rc", "2026-11-06"],
+      ["rb", "2026-11-06"],
+    ]);
+    expect(appendInterval.mock.calls).toEqual([
+      ["ra", "2026-11-07", 3],
+      ["rc", "2026-11-08", 3],
+      ["rb", "2026-11-09", 3],
+    ]);
+    expect(updateSettings).toHaveBeenCalledWith({
+      rotationGroups: [
+        expect.objectContaining({
+          id: "g1",
+          anchor: "2026-11-07",
+          perDay: 1,
+          taskIds: ["ra", "rc", "rb"],
+        }),
+      ],
+    });
+    expect(screen.queryByRole("dialog", { name: "编辑轮换组" })).not.toBeInTheDocument();
+  });
+
+  it("opens the repair editor when a group is inconsistent", () => {
+    const group: RotationGroup = {
+      id: "g1",
+      anchor: "2026-11-04",
+      perDay: 1,
+      taskIds: ["ra", "rb"],
+      createdAt: "2026-11-04T00:00:00.000Z",
+      updatedAt: "2026-11-04T00:00:00.000Z",
+    };
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, rotationGroups: [group] },
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "voluntary", 10, [
+          { start: "2026-11-04", end: null },
+        ]),
+        task("rb", "卧推", "voluntary", 11, [
+          { start: "2026-11-05", end: null },
+        ]),
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    const repair = container.querySelector(
+      '[data-manage-row="ra"] [data-rotation-repair]',
+    ) as Element;
+    expect(repair).toHaveTextContent("轮换组（需修复）");
+    fireEvent.click(repair);
+
+    expect(container.querySelector("[data-rotation-invalid]")).toBeInTheDocument();
   });
 
   it("validates rotation names and keeps at least two rows", () => {

@@ -83,6 +83,7 @@ describe("sanitizeSettings", () => {
     const valid = {
       id: "g1",
       anchor: "2026-12-14",
+      perDay: 2,
       taskIds: ["a", "b", "c"],
       createdAt: "2026-12-14T00:00:00.000Z",
       updatedAt: "2026-12-14T00:00:00.000Z",
@@ -120,10 +121,34 @@ describe("sanitizeSettings", () => {
     expect(group).toMatchObject({
       id: "g1",
       anchor: "2026-12-14",
+      perDay: 1,
       taskIds: ["a", "b"],
       createdAt: "",
       updatedAt: "",
     });
+  });
+
+  it("normalizes rotation per-day into 1..member count", () => {
+    const base = {
+      id: "g1",
+      anchor: "2026-12-14",
+      taskIds: ["a", "b", "c"],
+      createdAt: "",
+      updatedAt: "",
+    };
+
+    expect(
+      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 9 }] })
+        .rotationGroups[0].perDay,
+    ).toBe(3);
+    expect(
+      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 0 }] })
+        .rotationGroups[0].perDay,
+    ).toBe(1);
+    expect(
+      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 2.8 }] })
+        .rotationGroups[0].perDay,
+    ).toBe(2);
   });
 });
 

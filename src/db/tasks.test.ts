@@ -4,6 +4,7 @@ import type { SqlDatabase } from "../db/client";
 import {
   assignTasksToType,
   createTask,
+  deleteInterval,
   deleteTask,
   intervalFromRow,
   listTasks,
@@ -270,6 +271,23 @@ describe("deleteTask", () => {
       "task_intervals",
       "tasks",
     ]);
+  });
+});
+
+describe("deleteInterval", () => {
+  it("deletes a single interval by id", async () => {
+    const calls: unknown[][] = [];
+    const db: SqlDatabase = {
+      select: async <T>() => [] as T,
+      execute: async (query, values = []) => {
+        expect(query).toContain("DELETE FROM task_intervals WHERE id = ?");
+        calls.push(values);
+        return { rowsAffected: 1 };
+      },
+    };
+
+    expect(await deleteInterval(db, "i2")).toBe(1);
+    expect(calls).toEqual([["i2"]]);
   });
 });
 
