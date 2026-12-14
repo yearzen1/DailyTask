@@ -433,6 +433,17 @@ export async function appendInterval(
   return interval;
 }
 
+/** 删除单段区间；只用于从未生效的未来区间，历史段不经过这里。 */
+export async function deleteInterval(
+  db: SqlDatabase,
+  intervalId: string,
+): Promise<number> {
+  const result = await db.execute("DELETE FROM task_intervals WHERE id = ?", [
+    intervalId,
+  ]);
+  return result.rowsAffected;
+}
+
 /** 编辑单段区间的起止日期与间隔天数（M5 D65）；历史区间默认只读，由 UI 限定。 */
 export async function updateIntervalDates(
   db: SqlDatabase,

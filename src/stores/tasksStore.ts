@@ -50,6 +50,8 @@ export interface TasksState {
     intervalId: string,
     patch: { start: string; end: string | null; everyDays?: number },
   ) => Promise<void>;
+  /** 删除从未生效的未来区间；历史区间不经过这里。 */
+  discardInterval: (intervalId: string) => Promise<void>;
   /** 按传入的全局顺序重排任务（拖拽排序）。 */
   reorder: (taskIds: string[]) => Promise<void>;
   /** 批量把任务移到指定类型。 */
@@ -196,6 +198,26 @@ export const useTasksStore = create<TasksState>()((set, get) => ({
             ),
           };
         }),
+      });
+      notifyTasksChanged();
+    }),
+
+  discardInterval: (intervalId) =>
+    enqueueWrite(async () => {
+      await repo.deleteInterval(await getDb(), intervalId);
+      const stamp = now();
+      set({
+        tasks: get().tasks.map((task) =>
+          task.intervals.some((interval) => interval.id === intervalId)
+            ? {
+                ...task,
+                updatedAt: stamp,
+                intervals: task.intervals.filter(
+                  (interval) => interval.id !== intervalId,
+                ),
+              }
+            : task,
+        ),
       });
       notifyTasksChanged();
     }),

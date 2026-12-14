@@ -88,8 +88,10 @@ export interface Task {
  */
 export interface RotationGroup {
   id: string;
-  /** 第 1 个成员的出现日。 */
+  /** 当前周期的第 1 天；重排后更新为新的周期起点。 */
   anchor: string;
+  /** 每天做几个动作；1..taskIds.length，缺省 1。 */
+  perDay: number;
   /** 按轮换顺序排列的任务 id。 */
   taskIds: string[];
   createdAt: string;

@@ -25,6 +25,22 @@ const VARIANT_CLASS: Record<ChipVariant, string> = {
   neutral: "bg-[var(--state-hover)] text-[var(--color-text-muted)]",
 };
 
+const BASE_CLASS =
+  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] font-semibold leading-none";
+const SIZE_CLASS = {
+  md: "h-[18px] px-[7px] text-[11px]",
+  sm: "h-4 px-[6px] text-[10px]",
+} as const;
+
+/** 给需要可点击语义的元素（如轮换徽标按钮）复用同一套 chip 外观。 */
+export function chipClass(
+  variant: ChipVariant = "neutral",
+  size: "sm" | "md" = "md",
+  className?: string,
+): string {
+  return clsx(BASE_CLASS, SIZE_CLASS[size], VARIANT_CLASS[variant], className);
+}
+
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: ChipVariant;
   /** 挂件内使用更小的一档。 */
@@ -39,17 +55,7 @@ export function Chip({
   ...rest
 }: ChipProps) {
   return (
-    <span
-      className={clsx(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] font-semibold leading-none",
-        size === "md"
-          ? "h-[18px] px-[7px] text-[11px]"
-          : "h-4 px-[6px] text-[10px]",
-        VARIANT_CLASS[variant],
-        className,
-      )}
-      {...rest}
-    >
+    <span className={chipClass(variant, size, className)} {...rest}>
       {children}
     </span>
   );

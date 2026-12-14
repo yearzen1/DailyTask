@@ -10,6 +10,7 @@ import { isDateString } from "../domain/date";
 import {
   MAX_ROTATION_MEMBERS,
   MIN_ROTATION_MEMBERS,
+  normalizePerDay,
 } from "../domain/plan";
 import type { SqlDatabase } from "./client";
 
@@ -75,6 +76,10 @@ export function sanitizeRotationGroups(raw: unknown): RotationGroup[] {
     groups.push({
       id: item.id,
       anchor: item.anchor,
+      perDay: normalizePerDay(
+        typeof item.perDay === "number" ? item.perDay : 1,
+        item.taskIds.length,
+      ),
       taskIds: [...item.taskIds],
       createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
       updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : "",

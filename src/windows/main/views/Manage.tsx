@@ -22,14 +22,17 @@ import {
   MAX_ROTATION_MEMBERS,
   MIN_ROTATION_MEMBERS,
   buildRotationIndex,
-  planBadges,
+  normalizePerDay,
   previewPlan,
+  rotationNextCycle,
   validatePlan,
+  validateRotationNames,
   type PlanError,
   type PlanSpec,
+  type RotationEditMember,
   type RotationMembership,
 } from "../../../domain/plan";
-import { createPlan } from "../../../app/plan";
+import { createPlan, updateRotationPlan } from "../../../app/plan";
 import {
   MANAGE_COLUMNS,
   resetColumnWidth,
@@ -47,7 +50,12 @@ import {
   sortedTasksByType,
 } from "../../../domain/taskTypes";
 import type { MessageKey } from "../../../shared/i18n";
-import type { Task, TaskType, TaskTypeColor } from "../../../domain/types";
+import type {
+  RotationGroup,
+  Task,
+  TaskType,
+  TaskTypeColor,
+} from "../../../domain/types";
 import {
   planTypeMove,
   typeDropZone,
@@ -65,7 +73,7 @@ import { useDayNow } from "../../../stores/dayStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { useTaskTypesStore } from "../../../stores/taskTypesStore";
 import { useTasksStore } from "../../../stores/tasksStore";
-import { Chip, type ChipVariant } from "../../../ui/Chip";
+import { Chip, chipClass, type ChipVariant } from "../../../ui/Chip";
 import { ConfirmDeleteButton } from "../../../ui/ConfirmDeleteButton";
 import { DateField } from "../../../ui/DateField";
 import {
@@ -146,6 +154,17 @@ export default function Manage() {
     () => buildRotationIndex(rotationGroups, tasks),
     [rotationGroups, tasks],
   );
+  const rotationGroupByTask = useMemo(() => {
+    const map = new Map<string, RotationGroup>();
+    for (const group of rotationGroups) {
+      for (const taskId of group.taskIds) {
+        if (!map.has(taskId)) {
+          map.set(taskId, group);
+        }
+      }
+    }
+    return map;
+  }, [rotationGroups]);
   const tree = useMemo(() => resolveTaskTypes(types), [types]);
   const flat = useMemo(() => flattenTypeTree(tree), [tree]);
 
@@ -153,6 +172,8 @@ export default function Manage() {
   const groups = buildManageGroups(visible, tree);
 
   const [creating, setCreating] = useState<"single" | "rotation" | null>(null);
+  const [editingRotation, setEditingRotation] =
+    useState<RotationGroup | null>(null);
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
   const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
   const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
@@ -587,6 +608,8 @@ export default function Manage() {
                         row={row}
                         today={today}
                         rotation={rotationIndex.get(row.task.id)}
+                        rotationGroup={rotationGroupByTask.get(row.task.id)}
+                        onEditRotation={setEditingRotation}
                       />
                     ))
                   ) : group.hasChildren ? null : (
@@ -642,6 +665,8 @@ export default function Manage() {
                     row={row}
                     today={today}
                     rotation={rotationIndex.get(row.task.id)}
+                    rotationGroup={rotationGroupByTask.get(row.task.id)}
+                    onEditRotation={setEditingRotation}
                   />
                 ))
               : null}
@@ -720,6 +745,15 @@ export default function Manage() {
           today={today}
           defaultTypeId={defaultTypeId}
           onClose={() => setCreating(null)}
+        />
+      ) : null}
+
+      {editingRotation ? (
+        <EditRotationDialog
+          group={editingRotation}
+          tasks={tasks}
+          today={today}
+          onClose={() => setEditingRotation(null)}
         />
       ) : null}
 
@@ -959,6 +993,7 @@ function CreatePlanDialog({
   const [endDate, setEndDate] = useState("");
   const [everyDays, setEveryDays] = useState("1");
   const [names, setNames] = useState<string[]>(["", "", ""]);
+  const [perDay, setPerDay] = useState("1");
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -972,7 +1007,13 @@ function CreatePlanDialog({
           everyDays: normalizeEveryDays(Number(everyDays)),
           end: endDate || null,
         }
-      : { kind: "rotation", typeId, anchor, names };
+      : {
+          kind: "rotation",
+          typeId,
+          anchor,
+          names,
+          perDay: normalizePerDay(Number(perDay), names.length),
+        };
 
   const planError = validatePlan(spec);
   // 空名字只禁用提交，不立刻飘红；用户只开弹窗时不该看到错误。
@@ -991,7 +1032,15 @@ function CreatePlanDialog({
     kind === "rotation" &&
     names.length >= MIN_ROTATION_MEMBERS &&
     names.every((item) => item.trim() !== "")
-      ? previewPlan(spec, Math.min(names.length * 2, 8))
+      ? previewPlan(
+          spec,
+          Math.min(
+            Math.ceil(
+              names.length / normalizePerDay(Number(perDay), names.length),
+            ) * 2,
+            8,
+          ),
+        )
       : [];
 
   const updateName = (index: number, value: string) => {
@@ -1106,6 +1155,25 @@ function CreatePlanDialog({
             className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
           />
         </label>
+
+        {kind === "rotation" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+            {t("manage.rotation.perDay")}
+            <input
+              type="number"
+              min={1}
+              max={Math.max(1, names.length)}
+              step={1}
+              data-rotation-per-day
+              value={perDay}
+              onChange={(event) => setPerDay(event.target.value)}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm tabular-nums text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+            />
+            <span className="leading-tight">
+              {t("manage.rotation.perDayHint")}
+            </span>
+          </label>
+        ) : null}
 
         {kind === "single" ? (
           <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
@@ -1232,6 +1300,339 @@ function CreatePlanDialog({
             className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
           >
             {t("manage.submit")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function EditRotationDialog({
+  group,
+  tasks,
+  today,
+  onClose,
+}: {
+  group: RotationGroup;
+  tasks: Task[];
+  today: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const initial = useMemo(
+    () =>
+      group.taskIds
+        .map((taskId) => tasks.find((task) => task.id === taskId))
+        .filter((task): task is Task => task !== undefined)
+        .map((task) => ({ taskId: task.id, name: task.name })),
+    [group.taskIds, tasks],
+  );
+  const [members, setMembers] = useState<RotationEditMember[]>(initial);
+  const [perDay, setPerDay] = useState(() =>
+    String(normalizePerDay(group.perDay, initial.length)),
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const names = members.map((member) => member.name);
+  const error = validateRotationNames(names);
+  // 全部空白时不立刻飘红；用户清空某一行后才提示。
+  const visibleError =
+    error === "empty-name" && names.every((name) => name.trim() === "")
+      ? null
+      : error;
+  const canSave = error === null && !submitting;
+  const valid = buildRotationIndex([group], tasks).size > 0;
+  const perDayValue = normalizePerDay(Number(perDay), members.length);
+
+  const effective = rotationNextCycle(group, today);
+  const isFutureGroup = today < group.anchor;
+
+  const preview =
+    names.every((name) => name.trim() !== "") &&
+    members.length >= MIN_ROTATION_MEMBERS
+      ? previewPlan(
+          {
+            kind: "rotation",
+            typeId: "preview",
+            anchor: effective,
+            names,
+            perDay: perDayValue,
+          },
+          Math.min(Math.ceil(members.length / perDayValue) * 2, 6),
+        )
+      : [];
+
+  const move = (index: number, offset: number) => {
+    setMembers((current) => {
+      const target = index + offset;
+      if (target < 0 || target >= current.length) {
+        return current;
+      }
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const updateName = (index: number, value: string) => {
+    setMembers((current) =>
+      current.map((member, memberIndex) =>
+        memberIndex === index ? { ...member, name: value } : member,
+      ),
+    );
+  };
+
+  const addMember = () => {
+    setMembers((current) =>
+      current.length >= MAX_ROTATION_MEMBERS
+        ? current
+        : [...current, { taskId: null, name: "" }],
+    );
+  };
+
+  const removeMember = (index: number) => {
+    setMembers((current) =>
+      current.length <= MIN_ROTATION_MEMBERS
+        ? current
+        : current.filter((_, memberIndex) => memberIndex !== index),
+    );
+  };
+
+  const stopped = (member: RotationEditMember) => {
+    if (member.taskId === null) {
+      return false;
+    }
+    const task = tasks.find((item) => item.id === member.taskId);
+    return (
+      task !== undefined &&
+      !task.intervals.some((interval) => interval.end === null)
+    );
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSave) {
+      return;
+    }
+    setSubmitting(true);
+    setFailed(false);
+    void updateRotationPlan({
+      groupId: group.id,
+      members,
+      perDay: perDayValue,
+      today,
+    })
+      .then(onClose)
+      .catch(() => {
+        setFailed(true);
+        setSubmitting(false);
+      });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button
+        type="button"
+        aria-label={t("manage.cancel")}
+        tabIndex={-1}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-black/25"
+      />
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("manage.rotation.editTitle")}
+        data-edit-rotation
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[420px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 text-sm font-semibold">
+            {t("manage.rotation.editTitle")}
+          </h2>
+          <p className="m-0 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+            {t("manage.rotation.editSubtitle")}
+          </p>
+        </div>
+
+        {!valid ? (
+          <p
+            data-rotation-invalid
+            className="m-0 rounded-[var(--radius-control)] bg-[color-mix(in_srgb,var(--color-warning)_12%,transparent)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--color-warning)]"
+          >
+            {t("manage.rotation.invalid")}
+          </p>
+        ) : null}
+
+        <p
+          data-rotation-effective
+          className="m-0 text-[11px] tabular-nums leading-relaxed text-[var(--color-text-muted)]"
+        >
+          {isFutureGroup
+            ? t("manage.rotation.effectiveFrom", {
+                date: format(parseISO(effective), "MM/dd"),
+              })
+            : t("manage.rotation.effective", {
+                date: format(parseISO(effective), "MM/dd"),
+                end: format(parseISO(addDays(effective, -1)), "MM/dd"),
+              })}
+        </p>
+
+        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+          {t("manage.rotation.perDay")}
+          <input
+            type="number"
+            min={1}
+            max={Math.max(1, members.length)}
+            step={1}
+            data-rotation-edit-per-day
+            value={perDay}
+            onChange={(event) => setPerDay(event.target.value)}
+            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm tabular-nums text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+          />
+          <span className="leading-tight">
+            {t("manage.rotation.perDayHint")}
+          </span>
+        </label>
+
+        {preview.length > 0 ? (
+          <div
+            data-edit-rotation-preview
+            className="rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+          >
+            <span className="mr-1">{t("manage.rotation.preview")}</span>
+            {preview.map((day, index) => (
+              <span key={day.date} className="whitespace-nowrap">
+                {index > 0 ? " · " : ""}
+                <span className="tabular-nums">
+                  {format(parseISO(day.date), "MM/dd")}
+                </span>{" "}
+                {day.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] text-[var(--color-text-muted)]">
+            {t("manage.rotation.names")}
+          </span>
+          {members.map((member, index) => (
+            <div
+              key={index}
+              className="flex items-center gap-1"
+              data-rotation-edit-row={index}
+            >
+              <span className="w-3 shrink-0 text-center text-[11px] tabular-nums text-[var(--color-text-muted)]">
+                {index + 1}
+              </span>
+              <input
+                data-rotation-edit-name={index}
+                value={member.name}
+                placeholder={t("manage.rotation.placeholder")}
+                aria-label={t("manage.rotation.names")}
+                onChange={(event) => updateName(index, event.target.value)}
+                className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+              />
+              {stopped(member) ? (
+                <Chip
+                  variant="neutral"
+                  data-rotation-stopped={index}
+                  title={t("manage.rotation.stopped")}
+                >
+                  {t("manage.rotation.stoppedShort")}
+                </Chip>
+              ) : null}
+              <button
+                type="button"
+                data-rotation-up={index}
+                aria-label={t("manage.rotation.moveUp", { index: index + 1 })}
+                disabled={index === 0}
+                onClick={() => move(index, -1)}
+                className="shrink-0 rounded-[var(--radius-control)] px-1 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                data-rotation-down={index}
+                aria-label={t("manage.rotation.moveDown", { index: index + 1 })}
+                disabled={index === members.length - 1}
+                onClick={() => move(index, 1)}
+                className="shrink-0 rounded-[var(--radius-control)] px-1 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                data-rotation-edit-remove={index}
+                aria-label={t("manage.rotation.removeAria", {
+                  index: index + 1,
+                })}
+                disabled={members.length <= MIN_ROTATION_MEMBERS}
+                onClick={() => removeMember(index)}
+                className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-rotation-edit-add
+              disabled={members.length >= MAX_ROTATION_MEMBERS}
+              onClick={addMember}
+              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+            >
+              {t("manage.rotation.add")}
+            </button>
+            <span className="text-[11px] leading-tight text-[var(--color-text-muted)]">
+              {t("manage.rotation.maxHint")}
+            </span>
+          </div>
+        </div>
+
+        {visibleError ? (
+          <p
+            data-edit-rotation-error
+            className="m-0 text-[11px] text-[var(--color-missed)]"
+          >
+            {t(PLAN_ERROR_KEY[visibleError])}
+          </p>
+        ) : null}
+        {failed ? (
+          <p
+            data-edit-rotation-failed
+            className="m-0 text-[11px] text-[var(--color-missed)]"
+          >
+            {t("manage.error.rotationSaveFailed")}
+          </p>
+        ) : null}
+
+        <div className="mt-1 flex justify-end gap-1.5">
+          <button
+            type="button"
+            data-edit-rotation-cancel
+            onClick={onClose}
+            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+          >
+            {t("manage.cancel")}
+          </button>
+          <button
+            type="submit"
+            data-edit-rotation-save
+            disabled={!canSave}
+            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+          >
+            {t("manage.rotation.save")}
           </button>
         </div>
       </form>
@@ -1734,10 +2135,14 @@ function ManageTableRow({
   row,
   today,
   rotation,
+  rotationGroup,
+  onEditRotation,
 }: {
   row: ManageRow;
   today: string;
   rotation?: RotationMembership;
+  rotationGroup?: RotationGroup;
+  onEditRotation: (group: RotationGroup) => void;
 }) {
   const t = useT();
   const remove = useTasksStore((state) => state.remove);
@@ -1781,30 +2186,53 @@ function ManageTableRow({
               {t("manage.intervals", { count: row.intervalCount })}
             </Chip>
           ) : null}
-          {planBadges(rotation, row.everyDays).map((badge) =>
-            badge.kind === "rotation" ? (
-              <Chip
-                key="rotation"
-                variant="info"
-                data-rotation-index={badge.index + 1}
-                data-rotation-size={badge.size}
-                title={t("manage.rotation.badgeHint")}
-              >
-                {t("manage.rotation.badge", {
-                  index: badge.index + 1,
-                  count: badge.size,
-                })}
-              </Chip>
-            ) : (
-              <Chip
-                key="every-days"
-                variant="info"
-                data-every-days={badge.count}
-              >
-                {t("manage.everyDays", { count: badge.count })}
-              </Chip>
-            ),
-          )}
+          {rotation ? (
+            <button
+              type="button"
+              data-rotation-edit={rotation.group.id}
+              onClick={() => onEditRotation(rotation.group)}
+              className={chipClass(
+                "info",
+                "md",
+                "cursor-pointer hover:opacity-80 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+              )}
+              title={t("manage.rotation.badgeHint", {
+                day: rotation.day + 1,
+                days: rotation.dayCount,
+              })}
+            >
+              {t("manage.rotation.badge", {
+                index: rotation.index + 1,
+                count: rotation.size,
+              })}
+            </button>
+          ) : rotationGroup ? (
+            <button
+              type="button"
+              data-rotation-repair={rotationGroup.id}
+              onClick={() => onEditRotation(rotationGroup)}
+              className={chipClass(
+                "warning",
+                "md",
+                "cursor-pointer hover:opacity-80 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+              )}
+              title={t("manage.rotation.invalid")}
+            >
+              {t("manage.rotation.repair")}
+            </button>
+          ) : row.everyDays > 1 ? (
+            <Chip variant="info" data-every-days={row.everyDays}>
+              {t("manage.everyDays", { count: row.everyDays })}
+            </Chip>
+          ) : null}
+          {rotation && rotation.perDay > 1 ? (
+            <Chip
+              variant="neutral"
+              data-rotation-per-day-badge={rotation.perDay}
+            >
+              {t("manage.rotation.perDayBadge", { count: rotation.perDay })}
+            </Chip>
+          ) : null}
         </div>
       </td>
       <td className="px-3 tabular-nums text-[var(--color-text-muted)]">
