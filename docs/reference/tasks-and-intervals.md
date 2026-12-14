@@ -39,20 +39,23 @@
 
 ## 1.6 RotationGroup（轮换组）
 
-轮换组是一组任务按日历轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」。它只是创建期的编排信息：创建时编译成 N 段错开的区间，运行时不参与判定。
+轮换组是一组任务按日历分块轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」，也可以设置每天做多个动作。它只是创建与编辑期的编排信息：编译成错开的区间，运行时不参与判定。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | UUID |
-| `anchor` | `YYYY-MM-DD` | 第 1 个成员的出现日 |
+| `anchor` | `YYYY-MM-DD` | 当前周期的第 1 天；编辑重排后更新 |
+| `perDay` | number | 每天做几个动作，1–成员数；缺省 1 |
 | `taskIds` | string[] | 按轮换顺序排列的任务 id，2–12 个 |
 | `createdAt` | ISO string | |
 | `updatedAt` | ISO string | |
 
-- 第 `i` 个成员的开放区间 `start = anchor + i`，`everyDays = 成员数`
+- `dayCount = ceil(成员数 / perDay)`
+- 第 `i` 个成员的开放区间 `start = anchor + floor(i / perDay)`，`everyDays = dayCount`
 - 元数据存在 `settings.rotationGroups`，不建表
-- 成员被编辑、停用或删除后组失效：不再显示「轮换 i/n」徽标，任务仍按自己的区间运行
+- 成员被编辑、停用或删除后组失效：显示「轮换组（需修复）」，任务仍按自己的区间运行
 - 一个任务最多属于一个有效轮换组
+- 编辑从下一个周期起点生效，当前周期按旧计划跑完
 - 详细规则见 [specs/plan-spec.md](../specs/plan-spec.md)
 
 ## 2. Interval

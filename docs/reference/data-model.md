@@ -111,7 +111,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 ### 2.3 轮换组
 
-轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
+轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / perDay / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
 
 ## 3. 迁移历史
 

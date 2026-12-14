@@ -115,13 +115,15 @@ interface PlanBase { typeId: string; anchor: string }
 
 type PlanSpec =
   | { kind: "single"; name: string; everyDays: number; end: string | null } & PlanBase
-  | { kind: "rotation"; names: string[] } & PlanBase;
+  | { kind: "rotation"; names: string[]; perDay: number } & PlanBase;
 
 type PlanError =
   | "empty-name" | "duplicate-name"
   | "too-few-members" | "too-many-members"
   | "bad-anchor" | "missing-type" | "end-before-start";
 
+normalizePerDay(value: number, memberCount: number): number
+validateRotationNames(names: readonly string[]): PlanError | null
 validatePlan(spec: PlanSpec): PlanError | null
 previewPlan(spec: PlanSpec, days: number): { date: string; label: string }[]
 materializePlan(spec: PlanSpec): {
@@ -133,15 +135,25 @@ interface RotationMembership {
   group: RotationGroup;
   index: number;
   size: number;
+  perDay: number;
+  day: number;
+  dayCount: number;
 }
 
 buildRotationIndex(groups, tasks): Map<string, RotationMembership>
-planBadges(membership, latestEveryDays): PlanBadge[]
+
+rotationNextCycle(group: RotationGroup, today: string): string
+
+planRotationEdit({
+  group, tasks, members, perDay, today,
+}): RotationEditPlan
 ```
 
-- `materializePlan`：`single` → 1 条；`rotation` → N 条，第 `i` 条 `start = anchor + i`、`everyDays = N`
-- `planBadges`：有效轮换组返回 `轮换 i/n`，覆盖 `everyDays` 徽标；组失效后回退到「每 N 天」
-- `buildRotationIndex` 只认全部成员都有对齐开放区间的组；不满足的组不返回，一个任务最多属于一个有效组
+- `materializePlan`：`single` → 1 条；`rotation` → N 条，第 `i` 条 `start = anchor + floor(i / perDay)`、`everyDays = ceil(N / perDay)`
+- `normalizePerDay`：取整后夹到 `1..成员数`；坏值按 1
+- `buildRotationIndex` 只认「每个成员都有 `start = anchor + floor(i / perDay)` 的开放区间」的组；不满足的组不返回
+- `rotationNextCycle`：当前周期按旧计划跑完后的下一个周期起点；`today < anchor` 时返回 `anchor`
+- `planRotationEdit`：把增删、调序、改每天动作数编译成改写 / 截断 / 追加 / 删除未来区间 / 新建任务的指令，由 `app/plan.ts` 执行
 - 运行时判定仍走 `isApplicable` / `applicableTasks`，轮换组不参与
 - 完整契约与验收见 [specs/plan-spec.md](../specs/plan-spec.md)
 
