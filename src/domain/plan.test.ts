@@ -8,6 +8,7 @@ import {
   normalizePerDay,
   planRotationEdit,
   previewPlan,
+  pruneRotationGroups,
   rotationNextCycle,
   validatePlan,
   type PlanSpec,
@@ -375,6 +376,40 @@ describe("buildRotationIndex", () => {
     expect(index.get("a")?.group.id).toBe("g1");
     expect(index.get("b")?.group.id).toBe("g1");
     expect(index.has("c")).toBe(false);
+  });
+});
+
+describe("pruneRotationGroups", () => {
+  const tasks = [
+    task("a", "A", [{ start: "2026-12-14", everyDays: 3 }]),
+    task("b", "B", [{ start: "2026-12-15", everyDays: 3 }]),
+    task("c", "C", [{ start: "2026-12-16", everyDays: 3 }]),
+  ];
+
+  it("keeps groups with at least two existing members", () => {
+    expect(pruneRotationGroups([group(["a", "b", "c"])], tasks)).toHaveLength(1);
+    expect(pruneRotationGroups([group(["a", "b", "missing"])], tasks)).toHaveLength(
+      1,
+    );
+  });
+
+  it("drops groups with fewer than two existing members", () => {
+    expect(pruneRotationGroups([group(["a", "missing"])], tasks)).toEqual([]);
+    expect(pruneRotationGroups([group(["missing", "gone"])], tasks)).toEqual([]);
+    expect(pruneRotationGroups([group(["a"])], tasks)).toEqual([]);
+  });
+
+  it("filters multiple groups without mutating the input", () => {
+    const groups = [
+      group(["a", "b"], "2026-12-14", 1, "g1"),
+      group(["c", "missing"], "2026-12-14", 1, "g2"),
+      group(["a", "gone"], "2026-12-14", 1, "g3"),
+    ];
+
+    expect(pruneRotationGroups(groups, tasks).map((item) => item.id)).toEqual([
+      "g1",
+    ]);
+    expect(groups).toHaveLength(3);
   });
 });
 

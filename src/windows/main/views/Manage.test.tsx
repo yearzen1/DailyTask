@@ -1673,6 +1673,110 @@ describe("Manage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("rebalances a rotation group when deleting one of three members", async () => {
+    const group: RotationGroup = {
+      id: "g1",
+      anchor: "2026-11-04",
+      perDay: 1,
+      taskIds: ["ra", "rb", "rc"],
+      createdAt: "2026-11-04T00:00:00.000Z",
+      updatedAt: "2026-11-04T00:00:00.000Z",
+    };
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, rotationGroups: [group] },
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "voluntary", 10, [
+          { start: "2026-11-04", end: null, everyDays: 3 },
+        ]),
+        task("rb", "卧推", "voluntary", 11, [
+          { start: "2026-11-05", end: null, everyDays: 3 },
+        ]),
+        task("rc", "硬拉", "voluntary", 12, [
+          { start: "2026-11-06", end: null, everyDays: 3 },
+        ]),
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector(
+        '[data-manage-row="ra"] [data-manage-action="delete"]',
+      ) as Element,
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "剩余动作会从 11/07 起重新排轮换",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    await flushPromises();
+
+    expect(remove).toHaveBeenCalledWith("ra", expect.anything());
+    expect(closeInterval.mock.calls).toEqual([
+      ["rb", "2026-11-06"],
+      ["rc", "2026-11-06"],
+    ]);
+    expect(appendInterval.mock.calls).toEqual([
+      ["rb", "2026-11-07", 2],
+      ["rc", "2026-11-08", 2],
+    ]);
+    expect(updateSettings).toHaveBeenCalledWith({
+      rotationGroups: [
+        expect.objectContaining({
+          id: "g1",
+          anchor: "2026-11-07",
+          taskIds: ["rb", "rc"],
+        }),
+      ],
+    });
+  });
+
+  it("dissolves a rotation group when only one member remains", async () => {
+    const group: RotationGroup = {
+      id: "g1",
+      anchor: "2026-11-04",
+      perDay: 1,
+      taskIds: ["ra", "rb"],
+      createdAt: "2026-11-04T00:00:00.000Z",
+      updatedAt: "2026-11-04T00:00:00.000Z",
+    };
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, rotationGroups: [group] },
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "voluntary", 10, [
+          { start: "2026-11-04", end: null, everyDays: 2 },
+        ]),
+        task("rb", "卧推", "voluntary", 11, [
+          { start: "2026-11-05", end: null, everyDays: 2 },
+        ]),
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector(
+        '[data-manage-row="rb"] [data-manage-action="delete"]',
+      ) as Element,
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "删除后组里只剩 1 个动作，轮换组会解散",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    await flushPromises();
+
+    expect(closeInterval).not.toHaveBeenCalled();
+    expect(appendInterval).not.toHaveBeenCalled();
+    expect(updateSettings).toHaveBeenCalledWith({ rotationGroups: [] });
+    expect(
+      container.querySelector('[data-manage-row="rb"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-manage-row="ra"]'),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the delete dialog open when removal fails", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     remove.mockRejectedValueOnce(new Error("database is locked"));
