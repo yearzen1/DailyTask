@@ -111,7 +111,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 ### 2.3 轮换组
 
-轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / perDay / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
+轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / perDay / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。删除成员任务时会自动重排剩余成员或解散组；现存成员不足 2 个的组在启动 / 打开任务管理 / 导入后自动清理。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
 
 ## 3. 迁移历史
 

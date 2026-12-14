@@ -144,6 +144,11 @@ buildRotationIndex(groups, tasks): Map<string, RotationMembership>
 
 rotationNextCycle(group: RotationGroup, today: string): string
 
+pruneRotationGroups(
+  groups: readonly RotationGroup[],
+  tasks: readonly Task[],
+): RotationGroup[]
+
 planRotationEdit({
   group, tasks, members, perDay, today,
 }): RotationEditPlan
@@ -153,6 +158,7 @@ planRotationEdit({
 - `normalizePerDay`：取整后夹到 `1..成员数`；坏值按 1
 - `buildRotationIndex` 只认「每个成员都有 `start = anchor + floor(i / perDay)` 的开放区间」的组；不满足的组不返回
 - `rotationNextCycle`：当前周期按旧计划跑完后的下一个周期起点；`today < anchor` 时返回 `anchor`
+- `pruneRotationGroups`：只保留现存成员 ≥ 2 的组；< 2 的整组删除，用于删除任务失败、导入和启动兜底
 - `planRotationEdit`：把增删、调序、改每天动作数编译成改写 / 截断 / 追加 / 删除未来区间 / 新建任务的指令，由 `app/plan.ts` 执行
 - 运行时判定仍走 `isApplicable` / `applicableTasks`，轮换组不参与
 - 完整契约与验收见 [specs/plan-spec.md](../specs/plan-spec.md)
