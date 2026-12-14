@@ -261,6 +261,19 @@ export function buildRotationIndex(
   return index;
 }
 
+/** 只保留现存成员 ≥ 2 的组；不足 2 个的整组删除，用于启动 / 导入兜底。 */
+export function pruneRotationGroups(
+  groups: readonly RotationGroup[],
+  tasks: readonly Task[],
+): RotationGroup[] {
+  const existing = new Set(tasks.map((task) => task.id));
+  return groups.filter(
+    (group) =>
+      group.taskIds.filter((taskId) => existing.has(taskId)).length >=
+      MIN_ROTATION_MEMBERS,
+  );
+}
+
 /** 当前周期跑完后的下一个周期起点；组还没开始时返回 anchor。 */
 export function rotationNextCycle(
   group: RotationGroup,

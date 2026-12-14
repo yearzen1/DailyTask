@@ -3,6 +3,7 @@ import { clsx } from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { Language, Theme } from "../../../domain/types";
+import { pruneOrphanRotationGroups } from "../../../app/rotation";
 import { useCheckinsStore } from "../../../stores/checkinsStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { useTasksStore } from "../../../stores/tasksStore";
@@ -124,6 +125,7 @@ export default function Settings() {
           reloadCheckins(),
           reloadTodos(),
         ]);
+        await pruneOrphanRotationGroups();
         setTransferNote(
           t("settings.importDone", {
             tasks: result.counts.tasks,

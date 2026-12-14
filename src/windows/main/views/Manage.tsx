@@ -34,6 +34,10 @@ import {
 } from "../../../domain/plan";
 import { createPlan, updateRotationPlan } from "../../../app/plan";
 import {
+  deleteTaskWithRotationCleanup,
+  pruneOrphanRotationGroups,
+} from "../../../app/rotation";
+import {
   MANAGE_COLUMNS,
   resetColumnWidth,
   sanitizeManageColumnWidths,
@@ -174,6 +178,11 @@ export default function Manage() {
   const [creating, setCreating] = useState<"single" | "rotation" | null>(null);
   const [editingRotation, setEditingRotation] =
     useState<RotationGroup | null>(null);
+
+  useEffect(() => {
+    // 打开任务管理时顺手清掉「现存成员 < 2」的孤儿组；有变化才写库。
+    void pruneOrphanRotationGroups();
+  }, []);
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
   const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
   const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
@@ -2145,12 +2154,27 @@ function ManageTableRow({
   onEditRotation: (group: RotationGroup) => void;
 }) {
   const t = useT();
-  const remove = useTasksStore((state) => state.remove);
   const meta = STATUS_META[row.status];
   const retired = row.status === "disabled";
   const [dialog, setDialog] = useState<"stop" | "resume" | "edit" | null>(
     null,
   );
+
+  const deleteHint = rotationGroup
+    ? t(
+        rotationGroup.taskIds.length >= 3
+          ? "manage.deleteHintGroup"
+          : rotationGroup.taskIds.length === 2
+            ? "manage.deleteHintDissolve"
+            : "manage.deleteHintLastGroup",
+        {
+          date: format(
+            parseISO(rotationNextCycle(rotationGroup, today)),
+            "MM/dd",
+          ),
+        },
+      )
+    : t("manage.deleteHint");
 
   return (
     <tr
@@ -2269,9 +2293,15 @@ function ManageTableRow({
           <ConfirmDeleteButton
             data-manage-action="delete"
             name={row.task.name}
-            description={t("manage.deleteHint")}
+            description={deleteHint}
             errorMessage={t("manage.deleteFailed")}
-            onConfirm={(confirmation) => remove(row.task.id, confirmation)}
+            onConfirm={(confirmation) =>
+              deleteTaskWithRotationCleanup(
+                row.task.id,
+                confirmation,
+                today,
+              )
+            }
             className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] hover:text-[var(--color-missed)]"
           >
             {t("manage.delete")}
