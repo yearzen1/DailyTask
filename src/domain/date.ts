@@ -13,6 +13,15 @@ export function formatDate(date: Date): string {
   return format(date, DATE_FORMAT);
 }
 
+/** 是否为真实存在的 YYYY-MM-DD；2026-13-01、2026/12/14 都返回 false。 */
+export function isDateString(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = parseISO(value);
+  return !Number.isNaN(date.getTime()) && formatDate(date) === value;
+}
+
 /** 一天的起始时间：04:00 前算前一天。全应用唯一的“今天”来源。 */
 export function logicalToday(now: Date, dayStartHour: number): string {
   return formatDate(subHours(now, dayStartHour));

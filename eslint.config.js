@@ -70,7 +70,14 @@ export default tseslint.config(
             {
               target: "./src/windows",
               from: "./src",
-              except: ["./windows", "./stores", "./domain", "./ui", "./shared"],
+              except: [
+                "./windows",
+                "./stores",
+                "./domain",
+                "./ui",
+                "./shared",
+                "./app",
+              ],
             },
           ],
         },

@@ -1,10 +1,16 @@
 import {
   DEFAULT_SETTINGS,
   type Language,
+  type RotationGroup,
   type Settings,
   type Theme,
 } from "../domain/types";
 import { sanitizeManageColumnWidths } from "../domain/manageColumns";
+import { isDateString } from "../domain/date";
+import {
+  MAX_ROTATION_MEMBERS,
+  MIN_ROTATION_MEMBERS,
+} from "../domain/plan";
 import type { SqlDatabase } from "./client";
 
 interface SettingRow {
@@ -19,6 +25,63 @@ const GRID_ZOOM_MAX = 44;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 轮换组只做结构校验；引用的任务是否存在留给读取侧判定。 */
+export function sanitizeRotationGroups(raw: unknown): RotationGroup[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const groups: RotationGroup[] = [];
+  const seen = new Set<string>();
+
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    if (typeof item.id !== "string" || item.id === "") {
+      continue;
+    }
+    if (typeof item.anchor !== "string" || !isDateString(item.anchor)) {
+      continue;
+    }
+    if (!Array.isArray(item.taskIds)) {
+      continue;
+    }
+    if (
+      item.taskIds.length < MIN_ROTATION_MEMBERS ||
+      item.taskIds.length > MAX_ROTATION_MEMBERS
+    ) {
+      continue;
+    }
+    if (
+      !item.taskIds.every((id): id is string => typeof id === "string" && id !== "")
+    ) {
+      continue;
+    }
+    if (new Set(item.taskIds).size !== item.taskIds.length) {
+      continue;
+    }
+    if (seen.has(item.id)) {
+      continue;
+    }
+
+    seen.add(item.id);
+    groups.push({
+      id: item.id,
+      anchor: item.anchor,
+      taskIds: [...item.taskIds],
+      createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
+      updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : "",
+    });
+  }
+
+  return groups;
 }
 
 /** 逐字段校验；坏值回退默认值，不让一条脏数据拖垮启动。 */
@@ -66,6 +129,7 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
         ? (raw.navOrder as string[])
         : DEFAULT_SETTINGS.navOrder,
     manageColumnWidths: sanitizeManageColumnWidths(raw.manageColumnWidths),
+    rotationGroups: sanitizeRotationGroups(raw.rotationGroups),
   };
 }
 

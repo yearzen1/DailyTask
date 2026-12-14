@@ -82,6 +82,20 @@ export interface Task {
   updatedAt: string;
 }
 
+/**
+ * 轮换组：一组任务按日历轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」。
+ * 只是创建期的编排信息；任务自己的区间才是唯一调度来源。
+ */
+export interface RotationGroup {
+  id: string;
+  /** 第 1 个成员的出现日。 */
+  anchor: string;
+  /** 按轮换顺序排列的任务 id。 */
+  taskIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Checkin {
   id: string;
   taskId: string;
@@ -115,6 +129,8 @@ export interface Settings {
   navOrder: string[];
   /** 任务管理列宽，6 个百分比，和 100。 */
   manageColumnWidths: number[];
+  /** 轮换组元数据；不参与调度，只用于徽标与后续重排。 */
+  rotationGroups: RotationGroup[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -127,4 +143,5 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLaunch: false,
   navOrder: [],
   manageColumnWidths: [...DEFAULT_MANAGE_COLUMN_WIDTHS],
+  rotationGroups: [],
 };

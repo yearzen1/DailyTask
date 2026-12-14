@@ -19,6 +19,18 @@ import {
   type IntervalError,
 } from "../../../domain/intervals";
 import {
+  MAX_ROTATION_MEMBERS,
+  MIN_ROTATION_MEMBERS,
+  buildRotationIndex,
+  planBadges,
+  previewPlan,
+  validatePlan,
+  type PlanError,
+  type PlanSpec,
+  type RotationMembership,
+} from "../../../domain/plan";
+import { createPlan } from "../../../app/plan";
+import {
   MANAGE_COLUMNS,
   resetColumnWidth,
   sanitizeManageColumnWidths,
@@ -127,13 +139,20 @@ export default function Manage() {
   const types = useTaskTypesStore((state) => state.types);
   const moveType = useTaskTypesStore((state) => state.move);
   const tasks = useTasksStore((state) => state.tasks);
+  const rotationGroups = useSettingsStore(
+    (state) => state.settings.rotationGroups,
+  );
+  const rotationIndex = useMemo(
+    () => buildRotationIndex(rotationGroups, tasks),
+    [rotationGroups, tasks],
+  );
   const tree = useMemo(() => resolveTaskTypes(types), [types]);
   const flat = useMemo(() => flattenTypeTree(tree), [tree]);
 
   const { visible, disabled } = splitManageRows(rows);
   const groups = buildManageGroups(visible, tree);
 
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"single" | "rotation" | null>(null);
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
   const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
   const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
@@ -473,10 +492,18 @@ export default function Manage() {
           <button
             type="button"
             data-manage-new
-            onClick={() => setCreating(true)}
+            onClick={() => setCreating("single")}
             className="rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
           >
             ＋ {t("manage.new")}
+          </button>
+          <button
+            type="button"
+            data-manage-new-rotation
+            onClick={() => setCreating("rotation")}
+            className="rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--color-text)] hover:bg-[var(--state-hover)]"
+          >
+            ＋ {t("manage.newRotation")}
           </button>
           <button
             type="button"
@@ -555,7 +582,12 @@ export default function Manage() {
                 {!collapsed.has(group.type.id) ? (
                   group.rows.length > 0 ? (
                     group.rows.map((row) => (
-                      <ManageTableRow key={row.task.id} row={row} today={today} />
+                      <ManageTableRow
+                        key={row.task.id}
+                        row={row}
+                        today={today}
+                        rotation={rotationIndex.get(row.task.id)}
+                      />
                     ))
                   ) : group.hasChildren ? null : (
                     <EmptyGroupRow group={group} />
@@ -605,7 +637,12 @@ export default function Manage() {
 
             {disabledOpen
               ? disabled.map((row) => (
-                  <ManageTableRow key={row.task.id} row={row} today={today} />
+                  <ManageTableRow
+                    key={row.task.id}
+                    row={row}
+                    today={today}
+                    rotation={rotationIndex.get(row.task.id)}
+                  />
                 ))
               : null}
           </tbody>
@@ -677,11 +714,12 @@ export default function Manage() {
         </MenuSurface>
       ) : null}
 
-      {creating ? (
-        <CreateTaskDialog
+      {creating !== null ? (
+        <CreatePlanDialog
+          kind={creating}
           today={today}
           defaultTypeId={defaultTypeId}
-          onClose={() => setCreating(false)}
+          onClose={() => setCreating(null)}
         />
       ) : null}
 
@@ -895,17 +933,18 @@ function EmptyGroupRow({ group }: { group: ManageGroup }) {
   );
 }
 
-function CreateTaskDialog({
+function CreatePlanDialog({
+  kind,
   today,
   defaultTypeId,
   onClose,
 }: {
+  kind: "single" | "rotation";
   today: string;
   defaultTypeId: string;
   onClose: () => void;
 }) {
   const t = useT();
-  const create = useTasksStore((state) => state.create);
   const types = useTaskTypesStore((state) => state.types);
   const flat = flattenTypeTree(resolveTaskTypes(types));
   const [name, setName] = useState("");
@@ -916,29 +955,78 @@ function CreateTaskDialog({
       ? defaultTypeId
       : fallback;
   });
-  const [startDate, setStartDate] = useState(today);
+  const [anchor, setAnchor] = useState(today);
   const [endDate, setEndDate] = useState("");
   const [everyDays, setEveryDays] = useState("1");
-  const error = validateInterval(startDate, endDate || null, null);
-  const canSubmit =
-    name.trim().length > 0 &&
-    typeId.length > 0 &&
-    startDate.length > 0 &&
-    error === null;
+  const [names, setNames] = useState<string[]>(["", "", ""]);
+  const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const spec: PlanSpec =
+    kind === "single"
+      ? {
+          kind: "single",
+          typeId,
+          anchor,
+          name,
+          everyDays: normalizeEveryDays(Number(everyDays)),
+          end: endDate || null,
+        }
+      : { kind: "rotation", typeId, anchor, names };
+
+  const planError = validatePlan(spec);
+  // 空名字只禁用提交，不立刻飘红；用户只开弹窗时不该看到错误。
+  const visibleError =
+    planError === null
+      ? null
+      : planError === "empty-name" &&
+          (kind === "single"
+            ? name.trim() === ""
+            : names.every((item) => item.trim() === ""))
+        ? null
+        : planError;
+  const canSubmit = planError === null && !submitting;
+
+  const preview =
+    kind === "rotation" &&
+    names.length >= MIN_ROTATION_MEMBERS &&
+    names.every((item) => item.trim() !== "")
+      ? previewPlan(spec, Math.min(names.length * 2, 8))
+      : [];
+
+  const updateName = (index: number, value: string) => {
+    setNames((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? value : item)),
+    );
+  };
+
+  const addName = () => {
+    setNames((current) =>
+      current.length >= MAX_ROTATION_MEMBERS ? current : [...current, ""],
+    );
+  };
+
+  const removeName = (index: number) => {
+    setNames((current) =>
+      current.length <= MIN_ROTATION_MEMBERS
+        ? current
+        : current.filter((_, itemIndex) => itemIndex !== index),
+    );
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit) {
       return;
     }
-    void create({
-      name: name.trim(),
-      typeId,
-      startDate,
-      endDate: endDate || null,
-      everyDays: normalizeEveryDays(Number(everyDays)),
-    });
-    onClose();
+    setSubmitting(true);
+    setFailed(false);
+    void createPlan(spec)
+      .then(onClose)
+      .catch(() => {
+        setFailed(true);
+        setSubmitting(false);
+      });
   };
 
   return (
@@ -953,8 +1041,11 @@ function CreateTaskDialog({
       <form
         role="dialog"
         aria-modal="true"
-        aria-label={t("manage.newTitle")}
+        aria-label={t(
+          kind === "rotation" ? "manage.rotationTitle" : "manage.newTitle",
+        )}
         data-new-task
+        data-plan-kind={kind}
         onSubmit={submit}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -962,21 +1053,30 @@ function CreateTaskDialog({
             onClose();
           }
         }}
-        className="relative z-10 flex w-[360px] flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[360px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
       >
-        <h2 className="m-0 text-sm font-semibold">{t("manage.newTitle")}</h2>
+        <h2 className="m-0 text-sm font-semibold">
+          {t(kind === "rotation" ? "manage.rotationTitle" : "manage.newTitle")}
+        </h2>
+        {kind === "rotation" ? (
+          <p className="m-0 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+            {t("manage.rotation.subtitle")}
+          </p>
+        ) : null}
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-          {t("manage.field.name")}
-          <input
-            autoFocus
-            data-new-name
-            value={name}
-            placeholder={t("manage.namePlaceholder")}
-            onChange={(event) => setName(event.target.value)}
-            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-          />
-        </label>
+        {kind === "single" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+            {t("manage.field.name")}
+            <input
+              autoFocus
+              data-new-name
+              value={name}
+              placeholder={t("manage.namePlaceholder")}
+              onChange={(event) => setName(event.target.value)}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+            />
+          </label>
+        ) : null}
 
         <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
           {t("manage.field.category")}
@@ -989,44 +1089,132 @@ function CreateTaskDialog({
         </label>
 
         <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-          {t("manage.field.start")}
+          {t(
+            kind === "rotation"
+              ? "manage.rotation.anchor"
+              : "manage.field.start",
+          )}
           <DateField
             data-new-start
-            value={startDate || null}
-            onChange={(next) => setStartDate(next ?? "")}
-            aria-label={t("manage.field.start")}
+            value={anchor || null}
+            onChange={(next) => setAnchor(next ?? "")}
+            aria-label={t(
+              kind === "rotation"
+                ? "manage.rotation.anchor"
+                : "manage.field.start",
+            )}
             className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-          {t("manage.field.end")}
-          <DateField
-            data-new-end
-            value={endDate || null}
-            min={startDate || undefined}
-            allowClear
-            onChange={(next) => setEndDate(next ?? "")}
-            aria-label={t("manage.field.end")}
-            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
-          />
-          <span className="leading-tight">{t("manage.deadlineHint")}</span>
-        </label>
+        {kind === "single" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+            {t("manage.field.end")}
+            <DateField
+              data-new-end
+              value={endDate || null}
+              min={anchor || undefined}
+              allowClear
+              onChange={(next) => setEndDate(next ?? "")}
+              aria-label={t("manage.field.end")}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
+            />
+            <span className="leading-tight">{t("manage.deadlineHint")}</span>
+          </label>
+        ) : null}
 
-        {error ? (
+        {kind === "rotation" ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              {t("manage.rotation.names")}
+            </span>
+            {names.map((item, index) => (
+              <div key={index} className="flex items-center gap-1.5">
+                <span className="w-3 shrink-0 text-center text-[11px] tabular-nums text-[var(--color-text-muted)]">
+                  {index + 1}
+                </span>
+                <input
+                  autoFocus={index === 0}
+                  data-rotation-name={index}
+                  value={item}
+                  placeholder={t("manage.rotation.placeholder")}
+                  aria-label={t("manage.rotation.names")}
+                  onChange={(event) => updateName(index, event.target.value)}
+                  className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                />
+                <button
+                  type="button"
+                  data-rotation-remove={index}
+                  aria-label={t("manage.rotation.removeAria", {
+                    index: index + 1,
+                  })}
+                  disabled={names.length <= MIN_ROTATION_MEMBERS}
+                  onClick={() => removeName(index)}
+                  className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                data-rotation-add
+                disabled={names.length >= MAX_ROTATION_MEMBERS}
+                onClick={addName}
+                className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+              >
+                {t("manage.rotation.add")}
+              </button>
+              <span className="text-[11px] leading-tight text-[var(--color-text-muted)]">
+                {t("manage.rotation.maxHint")}
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        {preview.length > 0 ? (
+          <div
+            data-rotation-preview
+            className="rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+          >
+            <span className="mr-1">{t("manage.rotation.preview")}</span>
+            {preview.map((day, index) => (
+              <span key={day.date} className="whitespace-nowrap">
+                {index > 0 ? " · " : ""}
+                <span className="tabular-nums">
+                  {format(parseISO(day.date), "MM/dd")}
+                </span>{" "}
+                {day.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {visibleError ? (
           <p
             data-new-error
             className="m-0 text-[11px] text-[var(--color-missed)]"
           >
-            {t(INTERVAL_ERROR_KEY[error])}
+            {t(PLAN_ERROR_KEY[visibleError])}
+          </p>
+        ) : null}
+        {failed ? (
+          <p
+            data-new-failed
+            className="m-0 text-[11px] text-[var(--color-missed)]"
+          >
+            {t("manage.error.createFailed")}
           </p>
         ) : null}
 
-        <EveryDaysField
-          value={everyDays}
-          onChange={setEveryDays}
-          dataAttribute="new"
-        />
+        {kind === "single" ? (
+          <EveryDaysField
+            value={everyDays}
+            onChange={setEveryDays}
+            dataAttribute="new"
+          />
+        ) : null}
 
         <div className="mt-1 flex justify-end gap-1.5">
           <button
@@ -1086,6 +1274,16 @@ const INTERVAL_ERROR_KEY: Record<IntervalError, MessageKey> = {
   emptyStart: "manage.error.emptyStart",
   endBeforeStart: "manage.error.endBeforeStart",
   overlapsPrevious: "manage.error.overlapsPrevious",
+};
+
+const PLAN_ERROR_KEY: Record<PlanError, MessageKey> = {
+  "empty-name": "manage.error.rotationEmpty",
+  "duplicate-name": "manage.error.rotationDuplicate",
+  "too-few-members": "manage.error.rotationTooFew",
+  "too-many-members": "manage.error.rotationTooMany",
+  "bad-anchor": "manage.error.badAnchor",
+  "missing-type": "manage.error.missingType",
+  "end-before-start": "manage.error.endBeforeStart",
 };
 
 /** 编辑任务：名称/类型 + 最新一段区间；更早区间只读，历史打卡不碰。 */
@@ -1532,7 +1730,15 @@ function Th({
   );
 }
 
-function ManageTableRow({ row, today }: { row: ManageRow; today: string }) {
+function ManageTableRow({
+  row,
+  today,
+  rotation,
+}: {
+  row: ManageRow;
+  today: string;
+  rotation?: RotationMembership;
+}) {
   const t = useT();
   const remove = useTasksStore((state) => state.remove);
   const meta = STATUS_META[row.status];
@@ -1575,11 +1781,30 @@ function ManageTableRow({ row, today }: { row: ManageRow; today: string }) {
               {t("manage.intervals", { count: row.intervalCount })}
             </Chip>
           ) : null}
-          {row.everyDays > 1 ? (
-            <Chip variant="info" data-every-days={row.everyDays}>
-              {t("manage.everyDays", { count: row.everyDays })}
-            </Chip>
-          ) : null}
+          {planBadges(rotation, row.everyDays).map((badge) =>
+            badge.kind === "rotation" ? (
+              <Chip
+                key="rotation"
+                variant="info"
+                data-rotation-index={badge.index + 1}
+                data-rotation-size={badge.size}
+                title={t("manage.rotation.badgeHint")}
+              >
+                {t("manage.rotation.badge", {
+                  index: badge.index + 1,
+                  count: badge.size,
+                })}
+              </Chip>
+            ) : (
+              <Chip
+                key="every-days"
+                variant="info"
+                data-every-days={badge.count}
+              >
+                {t("manage.everyDays", { count: badge.count })}
+              </Chip>
+            ),
+          )}
         </div>
       </td>
       <td className="px-3 tabular-nums text-[var(--color-text-muted)]">
