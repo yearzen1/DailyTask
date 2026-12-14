@@ -259,6 +259,18 @@
 
 ---
 
+## 23. v0.1.28 完成记录（2026-12-15）
+
+全量校验：`npm run test` **638 passed**、`npm run lint`、`npm run typecheck`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.28：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.28>。
+
+- 新增 `PlanSpec` 契约与轮换组：按顺序分块轮换动作，支持每天多个动作；创建后生成错开的区间，运行时仍只认 `isApplicable`。
+- 轮换组可编辑：增删成员、行内改名、上/下移调序、修改每天动作数，从下一个周期生效；组失效显示「需修复」。
+- 删除成员时自动重排剩余动作，不足 2 个解散组；启动 / 打开任务管理 / 导入后清理孤儿组。
+- 「即将停用」只在截止前 7 天内显示；未开始和有截止日的任务不再误标，进行中的有截止日任务只保留编辑与删除。
+- 文档：新增 `docs/specs/plan-spec.md`，同步 reference / how-to / explanation 与架构说明。
+
+---
+
 ## 22. v0.1.27 完成记录（2026-12-04）
 
 全量校验：`npm run test` **569 passed**、`npm run lint`、`npm run typecheck`、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.27：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.27>。
