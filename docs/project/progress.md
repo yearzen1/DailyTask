@@ -259,6 +259,18 @@
 
 ---
 
+## 24. v0.1.29 完成记录（2026-12-15）
+
+全量校验：`npm run test` **609 passed**、`npm run lint`、`npm run typecheck`、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.29：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.29>。
+
+- 取消「轮换组」，改为类型树的特殊叶子类型「循环类型」：按天卡片编排任务，支持休息日、每天多个任务和同一任务多天复用；编辑从明天起生效，历史与今天不变。
+- 旧版有效轮换组在启动时自动迁移为循环类型；删除或停用循环成员不再重排日程，改为从明天起移除。
+- 任务管理顶部收敛为「新增任务」主按钮与「新建类型」菜单；循环类型组头去掉重复徽标和独立编辑按钮，循环编辑器去掉装饰图标与嵌套色块。
+- 待办各分组合并到同一张卡片并用分隔线区分；今日页循环天数改为弱化文字；设置卡片头去掉图标底；主窗口操作字号统一到 12px 起，主按钮统一高对比绿色。
+- 侧栏保留原有浅绿底、左侧竖条与绿色文字的选中态；补充改前改后 UI/UX 评审页 `design/ui-ux-diff/`。
+
+---
+
 ## 23. v0.1.28 完成记录（2026-12-15）
 
 全量校验：`npm run test` **638 passed**、`npm run lint`、`npm run typecheck`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.28：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.28>。
