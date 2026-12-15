@@ -23,6 +23,7 @@ const MIGRATIONS = [
   "004_drop_recorded_status.sql",
   "005_task_name_periods.sql",
   "006_task_types.sql",
+  "007_task_type_cycle.sql",
 ].map((name) =>
   readFileSync(resolve(process.cwd(), "src-tauri/migrations", name), "utf8"),
 );
@@ -220,6 +221,53 @@ describe("task type repository", () => {
       (await listTaskTypes(db)).find((type) => type.id === "voluntary")
         ?.parentId,
     ).toBe(health.id);
+  });
+
+  it("stores and reads a cycle schedule", async () => {
+    const cycle = {
+      anchor: "2026-12-14",
+      versions: [
+        { effectiveFrom: "2026-12-14", days: [["a"], []] },
+        { effectiveFrom: "2026-12-16", days: [["a"], ["b"]] },
+      ],
+    };
+    const fitness = await createTaskType(db, {
+      name: "健身",
+      cycle,
+    });
+    expect(fitness.cycle).toEqual(cycle);
+    expect((await listTaskTypes(db)).find((type) => type.id === fitness.id)?.cycle).toEqual(
+      cycle,
+    );
+
+    const changed = await updateTaskType(db, fitness.id, {
+      cycle: {
+        anchor: "2026-12-14",
+        versions: [{ effectiveFrom: "2026-12-14", days: [["a"]] }],
+      },
+    });
+    expect(changed.cycle?.versions).toHaveLength(1);
+  });
+
+  it("rejects creating or moving types under a cycle type", async () => {
+    const fitness = await createTaskType(db, {
+      name: "健身",
+      cycle: {
+        anchor: "2026-12-14",
+        versions: [{ effectiveFrom: "2026-12-14", days: [["a"]] }],
+      },
+    });
+    const work = await createTaskType(db, { name: "工作" });
+
+    await expect(
+      createTaskType(db, { name: "子类型", parentId: fitness.id }),
+    ).rejects.toThrow("parent-is-cycle");
+    await expect(
+      updateTaskType(db, work.id, { parentId: fitness.id }),
+    ).rejects.toThrow("parent-is-cycle");
+    await expect(moveTaskType(db, work.id, fitness.id, 0)).rejects.toThrow(
+      "parent-is-cycle",
+    );
   });
 
   it("deletes empty built-in and custom types", async () => {

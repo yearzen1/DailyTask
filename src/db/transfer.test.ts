@@ -379,6 +379,10 @@ const MIGRATION_006 = readFileSync(
   resolve(process.cwd(), "src-tauri/migrations/006_task_types.sql"),
   "utf8",
 );
+const MIGRATION_007 = readFileSync(
+  resolve(process.cwd(), "src-tauri/migrations/007_task_type_cycle.sql"),
+  "utf8",
+);
 
 function createDb(seed = true): SqlDatabase {
   const sqlite = new DatabaseSync(":memory:");
@@ -388,6 +392,7 @@ function createDb(seed = true): SqlDatabase {
   sqlite.exec(MIGRATION_004);
   sqlite.exec(MIGRATION_005);
   sqlite.exec(MIGRATION_006);
+  sqlite.exec(MIGRATION_007);
   if (seed) {
     sqlite.exec(
       "INSERT INTO tasks (id, name, category, sort_order, created_at, updated_at) " +
@@ -539,6 +544,38 @@ describe("importData", () => {
     expect(
       (await listTaskTypes(db)).find((type) => type.id === "forced")?.name,
     ).toBe("工作");
+  });
+
+  it("round-trips cycle type schedules and ignores legacy rotation settings", async () => {
+    const source = createDb();
+    const cycle = {
+      anchor: "2026-12-14",
+      versions: [
+        { effectiveFrom: "2026-12-14", days: [["t1"], []] },
+        { effectiveFrom: "2026-12-16", days: [["t1"], ["t1"]] },
+      ],
+    };
+    await updateTaskType(source, "voluntary", { cycle });
+    const now = new Date(2026, 10, 4, 9, 0, 0);
+    const bundle = await exportData(source, now);
+    expect(bundle.taskTypes.find((type) => type.id === "voluntary")?.cycle).toEqual(
+      cycle,
+    );
+    expect(
+      (bundle.settings as unknown as Record<string, unknown>).rotationGroups,
+    ).toBeUndefined();
+
+    const parsed = parseImportBundle(
+      JSON.stringify({
+        ...bundle,
+        settings: { ...bundle.settings, rotationGroups: [{ id: "g" }] },
+      }),
+    );
+    const target = createDb(false);
+    await importData(target, parsed);
+    expect(
+      (await listTaskTypes(target)).find((type) => type.id === "voluntary")?.cycle,
+    ).toEqual(cycle);
   });
 
   it("round-trips an export into a fresh database unchanged", async () => {

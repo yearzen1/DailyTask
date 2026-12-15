@@ -9,6 +9,7 @@ import type {
   TaskTypeColor,
   Todo,
 } from "../domain/types";
+import { sanitizeCycleSchedule } from "../domain/cycle";
 import { normalizeEveryDays } from "../domain/intervals";
 import { namePeriodsOf } from "../domain/names";
 import {
@@ -161,6 +162,9 @@ function isTaskType(value: unknown): value is TaskType {
     (value.systemKey === null || isTaskCategory(value.systemKey)) &&
     (value.color === null ||
       TYPE_COLORS.includes(value.color as TaskTypeColor)) &&
+    (value.cycle === undefined ||
+      value.cycle === null ||
+      sanitizeCycleSchedule(value.cycle) !== null) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );
@@ -352,13 +356,13 @@ export async function importData(
         ? "ON CONFLICT(id) DO UPDATE SET " +
           "name = excluded.name, parent_id = excluded.parent_id, " +
           "sort_order = excluded.sort_order, system_key = excluded.system_key, " +
-          "color = excluded.color, created_at = excluded.created_at, " +
-          "updated_at = excluded.updated_at"
+          "color = excluded.color, cycle_schedule = excluded.cycle_schedule, " +
+          "created_at = excluded.created_at, updated_at = excluded.updated_at"
         : "ON CONFLICT(id) DO NOTHING";
     await db.execute(
       "INSERT INTO task_types " +
-        "(id, name, parent_id, sort_order, system_key, color, created_at, updated_at) " +
-        `VALUES (?, ?, ?, ?, ?, ?, ?, ?) ${conflict}`,
+        "(id, name, parent_id, sort_order, system_key, color, cycle_schedule, created_at, updated_at) " +
+        `VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ${conflict}`,
       [
         type.id,
         type.name,
@@ -366,6 +370,7 @@ export async function importData(
         type.order,
         type.systemKey,
         type.color,
+        type.cycle ? JSON.stringify(type.cycle) : null,
         type.createdAt,
         type.updatedAt,
       ],

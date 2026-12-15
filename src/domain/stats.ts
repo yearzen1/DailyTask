@@ -1,4 +1,5 @@
-import { isApplicable } from "./applicability";
+import { isTaskApplicable } from "./applicability";
+import type { CycleIndex } from "./cycle";
 import { addDays } from "./date";
 import { checkinKey } from "./keys";
 import { projectCell } from "./settle";
@@ -34,6 +35,7 @@ export function taskStreak(
   today: string,
   settings: Settings,
   range?: DateRange,
+  cycles?: CycleIndex,
 ): number {
   const earliest = earliestStart(task);
   if (earliest === null) {
@@ -46,13 +48,14 @@ export function taskStreak(
     range && range.end < today ? range.end : today;
   let streak = 0;
   for (let i = 0; i < MAX_LOOKBACK_DAYS && date >= from; i += 1) {
-    if (isApplicable(task.intervals, date)) {
+    if (isTaskApplicable(task, date, cycles)) {
       const state = projectCell(
         task,
         date,
         checkins.get(checkinKey(task.id, date)),
         settings,
         today,
+        cycles,
       );
       if (state === "done") {
         streak += 1;
@@ -76,6 +79,7 @@ export function completionRate30(
   today: string,
   settings: Settings,
   range?: DateRange,
+  cycles?: CycleIndex,
 ): number {
   let done = 0;
   let missed = 0;
@@ -86,7 +90,7 @@ export function completionRate30(
     if (range && date < range.start) {
       break;
     }
-    if (!isApplicable(task.intervals, date)) {
+    if (!isTaskApplicable(task, date, cycles)) {
       continue;
     }
     const state = projectCell(
@@ -95,6 +99,7 @@ export function completionRate30(
       checkins.get(checkinKey(task.id, date)),
       settings,
       today,
+      cycles,
     );
     if (state === "done") {
       done += 1;

@@ -18,9 +18,22 @@ export type TaskTypeColor =
   | "pink"
   | "gray";
 
+/** 循环日程的一个生效版本；days 每天一个任务 id 列表，空数组 = 休息日。 */
+export interface CycleScheduleVersion {
+  effectiveFrom: string;
+  days: string[][];
+}
+
+export interface CycleSchedule {
+  /** 循环第 0 天；同一循环的所有版本共享，编辑不改。 */
+  anchor: string;
+  /** 按 effectiveFrom 升序且不重复；第一版 effectiveFrom = anchor。 */
+  versions: CycleScheduleVersion[];
+}
+
 /**
  * 任务类型：可嵌套的树。内置「自愿 / 被迫」id 固定为 voluntary / forced，
- * name 为 null 时显示跟随界面语言。
+ * name 为 null 时显示跟随界面语言。带 cycle 的是循环类型，必须是叶子。
  */
 export interface TaskType {
   id: string;
@@ -30,6 +43,8 @@ export interface TaskType {
   order: number;
   systemKey: TaskCategory | null;
   color: TaskTypeColor | null;
+  /** 非空 = 循环类型；缺省/null = 普通类型。 */
+  cycle?: CycleSchedule | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,22 +97,6 @@ export interface Task {
   updatedAt: string;
 }
 
-/**
- * 轮换组：一组任务按日历轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」。
- * 只是创建期的编排信息；任务自己的区间才是唯一调度来源。
- */
-export interface RotationGroup {
-  id: string;
-  /** 当前周期的第 1 天；重排后更新为新的周期起点。 */
-  anchor: string;
-  /** 每天做几个动作；1..taskIds.length，缺省 1。 */
-  perDay: number;
-  /** 按轮换顺序排列的任务 id。 */
-  taskIds: string[];
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface Checkin {
   id: string;
   taskId: string;
@@ -129,10 +128,8 @@ export interface Settings {
   autoLaunch: boolean;
   /** 侧边栏顺序；空数组表示使用默认顺序。 */
   navOrder: string[];
-  /** 任务管理列宽，6 个百分比，和 100。 */
+  /** 任务管理列宽，5 个百分比，和 100。 */
   manageColumnWidths: number[];
-  /** 轮换组元数据；不参与调度，只用于徽标与后续重排。 */
-  rotationGroups: RotationGroup[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -145,5 +142,4 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLaunch: false,
   navOrder: [],
   manageColumnWidths: [...DEFAULT_MANAGE_COLUMN_WIDTHS],
-  rotationGroups: [],
 };

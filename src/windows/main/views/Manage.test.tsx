@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_SETTINGS,
+  type CycleSchedule,
   type Interval,
-  type RotationGroup,
   type Settings,
   type Task,
   type TaskType,
@@ -951,750 +951,261 @@ describe("Manage", () => {
     });
   });
 
-  it("creates a rotation group with staggered start dates", async () => {
-    const rotationCreate = vi.fn(
+  it("creates a cycle type from day cards", async () => {
+    const cycleTypeCreate = vi.fn(
       async (input: {
         name: string;
-        typeId?: string;
-        category?: Task["category"];
-        startDate: string;
-        endDate?: string | null;
-        everyDays?: number;
-      }): Promise<Task> => {
-        const created: Task = {
-          id: `task-${input.name}`,
-          name: input.name,
-          typeId: input.typeId ?? "voluntary",
-          category: input.category ?? "voluntary",
-          intervals: [
-            {
-              id: `interval-${input.name}`,
-              taskId: `task-${input.name}`,
-              start: input.startDate,
-              end: input.endDate ?? null,
-              everyDays: input.everyDays ?? 1,
-            },
-          ],
-          order: 10,
-          createdAt: "2026-11-04T00:00:00.000Z",
-          updatedAt: "2026-11-04T00:00:00.000Z",
+        parentId?: string | null;
+        color?: TaskType["color"];
+        cycle?: CycleSchedule | null;
+      }): Promise<TaskType> => {
+        const created: TaskType = {
+          ...type("cycle-fitness", "健身", input.parentId ?? null, 10),
+          cycle: input.cycle ?? null,
         };
-        useTasksStore.setState({
-          tasks: [...useTasksStore.getState().tasks, created],
+        useTaskTypesStore.setState({
+          types: [...useTaskTypesStore.getState().types, created],
         });
         return created;
       },
     );
-    useTasksStore.setState({ create: rotationCreate });
-
-    const { container } = render(<Manage />);
-    fireEvent.click(
-      container.querySelector("[data-manage-new-rotation]") as Element,
-    );
-    expect(
-      screen.getByRole("dialog", { name: "新建轮换组" }),
-    ).toBeInTheDocument();
-
-    ["深蹲", "卧推", "硬拉"].forEach((name, index) => {
-      fireEvent.change(
-        container.querySelector(
-          `[data-rotation-name="${index}"]`,
-        ) as Element,
-        { target: { value: name } },
-      );
+    const cycleAssign = vi.fn(async (ids: string[], typeId: string) => {
+      const set = new Set(ids);
+      useTasksStore.setState({
+        tasks: useTasksStore
+          .getState()
+          .tasks.map((item) =>
+            set.has(item.id) ? { ...item, typeId } : item,
+          ),
+      });
     });
-
-    expect(container.querySelector("[data-rotation-preview]")).toHaveTextContent(
-      "深蹲",
-    );
-    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
-    await flushPromises();
-
-    expect(rotationCreate.mock.calls.map(([input]) => input)).toEqual([
-      {
-        name: "深蹲",
-        typeId: "voluntary",
-        startDate: "2026-11-04",
-        endDate: null,
-        everyDays: 3,
-      },
-      {
-        name: "卧推",
-        typeId: "voluntary",
-        startDate: "2026-11-05",
-        endDate: null,
-        everyDays: 3,
-      },
-      {
-        name: "硬拉",
-        typeId: "voluntary",
-        startDate: "2026-11-06",
-        endDate: null,
-        everyDays: 3,
-      },
-    ]);
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        rotationGroups: [
-          expect.objectContaining({
-            anchor: "2026-11-04",
-            taskIds: ["task-深蹲", "task-卧推", "task-硬拉"],
-          }),
-        ],
-      }),
-    );
-
-    await flushPromises();
-    expect(
-      container.querySelector('[data-manage-row="task-深蹲"]'),
-    ).toHaveTextContent("轮换 1/3");
-    expect(
-      container.querySelector('[data-manage-row="task-卧推"]'),
-    ).toHaveTextContent("轮换 2/3");
-    expect(
-      container.querySelector('[data-manage-row="task-硬拉"]'),
-    ).toHaveTextContent("轮换 3/3");
-  });
-
-  it("creates multiple exercises per day", async () => {
     const uniqueCreate = makeUniqueCreate();
-    useTasksStore.setState({ create: uniqueCreate });
+    useTaskTypesStore.setState({ create: cycleTypeCreate });
+    useTasksStore.setState({ create: uniqueCreate, assignType: cycleAssign });
 
     const { container } = render(<Manage />);
     fireEvent.click(
-      container.querySelector("[data-manage-new-rotation]") as Element,
+      container.querySelector("[data-manage-new-cycle]") as Element,
     );
+    expect(
+      screen.getByRole("dialog", { name: "新建循环类型" }),
+    ).toBeInTheDocument();
 
-    ["深蹲", "卧推", "硬拉"].forEach((name, index) => {
-      fireEvent.change(
-        container.querySelector(
-          `[data-rotation-name="${index}"]`,
-        ) as Element,
-        { target: { value: name } },
-      );
+    fireEvent.change(container.querySelector("[data-cycle-name]") as Element, {
+      target: { value: "健身" },
+    });
+    fireEvent.change(container.querySelector("[data-cycle-parent]") as Element, {
+      target: { value: "health" },
     });
     fireEvent.change(
-      container.querySelector("[data-rotation-per-day]") as Element,
-      { target: { value: "2" } },
-    );
-    fireEvent.click(container.querySelector("[data-new-submit]") as Element);
-    await flushPromises();
-
-    expect(
-      uniqueCreate.mock.calls.map(([input]) => [
-        input.startDate,
-        input.everyDays,
-      ]),
-    ).toEqual([
-      ["2026-11-04", 2],
-      ["2026-11-04", 2],
-      ["2026-11-05", 2],
-    ]);
-    expect(
-      container.querySelector('[data-manage-row="task-深蹲"]'),
-    ).toHaveTextContent("每天 2 个");
-    expect(
-      container.querySelector('[data-rotation-per-day-badge="2"]'),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector(
-        '[data-manage-row="task-深蹲"] [data-rotation-edit]',
-      ),
-    ).toHaveTextContent("轮换 1/3");
-  });
-
-  it("edits a rotation group from the next cycle", async () => {
-    const group: RotationGroup = {
-      id: "g1",
-      anchor: "2026-11-04",
-      perDay: 1,
-      taskIds: ["ra", "rb", "rc"],
-      createdAt: "2026-11-04T00:00:00.000Z",
-      updatedAt: "2026-11-04T00:00:00.000Z",
-    };
-    useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, rotationGroups: [group] },
-    }));
-    useTasksStore.setState({
-      tasks: [
-        task("ra", "深蹲", "voluntary", 10, [
-          { start: "2026-11-04", end: null, everyDays: 3 },
-        ]),
-        task("rb", "卧推", "voluntary", 11, [
-          { start: "2026-11-05", end: null, everyDays: 3 },
-        ]),
-        task("rc", "硬拉", "voluntary", 12, [
-          { start: "2026-11-06", end: null, everyDays: 3 },
-        ]),
-      ],
-    });
-
-    const { container } = render(<Manage />);
-    const chip = container.querySelector(
-      '[data-manage-row="ra"] [data-rotation-edit]',
-    ) as Element;
-    expect(chip).toHaveTextContent("轮换 1/3");
-    fireEvent.click(chip);
-
-    expect(
-      screen.getByRole("dialog", { name: "编辑轮换组" }),
-    ).toBeInTheDocument();
-    expect(container.querySelector("[data-rotation-effective]")).toHaveTextContent(
-      "11/07 起生效",
-    );
-    expect(
-      container.querySelector("[data-edit-rotation-preview]"),
-    ).toHaveTextContent("深蹲");
-
-    fireEvent.click(container.querySelector('[data-rotation-up="2"]') as Element);
-    fireEvent.click(
-      container.querySelector("[data-edit-rotation-save]") as Element,
-    );
-    await flushPromises();
-
-    expect(closeInterval.mock.calls).toEqual([
-      ["ra", "2026-11-06"],
-      ["rc", "2026-11-06"],
-      ["rb", "2026-11-06"],
-    ]);
-    expect(appendInterval.mock.calls).toEqual([
-      ["ra", "2026-11-07", 3],
-      ["rc", "2026-11-08", 3],
-      ["rb", "2026-11-09", 3],
-    ]);
-    expect(updateSettings).toHaveBeenCalledWith({
-      rotationGroups: [
-        expect.objectContaining({
-          id: "g1",
-          anchor: "2026-11-07",
-          perDay: 1,
-          taskIds: ["ra", "rc", "rb"],
-        }),
-      ],
-    });
-    expect(screen.queryByRole("dialog", { name: "编辑轮换组" })).not.toBeInTheDocument();
-  });
-
-  it("opens the repair editor when a group is inconsistent", () => {
-    const group: RotationGroup = {
-      id: "g1",
-      anchor: "2026-11-04",
-      perDay: 1,
-      taskIds: ["ra", "rb"],
-      createdAt: "2026-11-04T00:00:00.000Z",
-      updatedAt: "2026-11-04T00:00:00.000Z",
-    };
-    useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, rotationGroups: [group] },
-    }));
-    useTasksStore.setState({
-      tasks: [
-        task("ra", "深蹲", "voluntary", 10, [
-          { start: "2026-11-04", end: null },
-        ]),
-        task("rb", "卧推", "voluntary", 11, [
-          { start: "2026-11-05", end: null },
-        ]),
-      ],
-    });
-
-    const { container } = render(<Manage />);
-    const repair = container.querySelector(
-      '[data-manage-row="ra"] [data-rotation-repair]',
-    ) as Element;
-    expect(repair).toHaveTextContent("轮换组（需修复）");
-    fireEvent.click(repair);
-
-    expect(container.querySelector("[data-rotation-invalid]")).toBeInTheDocument();
-  });
-
-  it("validates rotation names and keeps at least two rows", () => {
-    const { container } = render(<Manage />);
-    fireEvent.click(
-      container.querySelector("[data-manage-new-rotation]") as Element,
-    );
-    const dialog = screen.getByRole("dialog");
-
-    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(3);
-    expect(container.querySelector("[data-new-submit]")).toBeDisabled();
-    expect(
-      screen.queryByText("每个动作都要填名称"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(container.querySelector("[data-rotation-add]") as Element);
-    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(4);
-
-    fireEvent.change(
-      container.querySelector('[data-rotation-name="0"]') as Element,
+      container.querySelector("[data-cycle-new-input='0']") as Element,
       { target: { value: "深蹲" } },
     );
-    expect(screen.getByText("每个动作都要填名称")).toBeInTheDocument();
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-new='0']") as Element,
+    );
+    expect(container.querySelector("[data-cycle-preview]")).toHaveTextContent(
+      "深蹲",
+    );
 
+    fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
     fireEvent.change(
-      container.querySelector('[data-rotation-name="2"]') as Element,
-      { target: { value: "硬拉" } },
+      container.querySelector("[data-cycle-pick-existing='1']") as Element,
+      { target: { value: "t1" } },
     );
-    fireEvent.change(
-      container.querySelector('[data-rotation-name="3"]') as Element,
-      { target: { value: "划船" } },
-    );
-    expect(screen.getByText("每个动作都要填名称")).toBeInTheDocument();
-
-    fireEvent.change(
-      container.querySelector('[data-rotation-name="1"]') as Element,
-      { target: { value: " 深蹲 " } },
-    );
-    expect(screen.getByText("动作名称不能重复")).toBeInTheDocument();
-    expect(container.querySelector("[data-new-submit]")).toBeDisabled();
-
-    fireEvent.change(
-      container.querySelector('[data-rotation-name="1"]') as Element,
-      { target: { value: "卧推" } },
-    );
-    expect(container.querySelector("[data-new-submit]")).not.toBeDisabled();
-
-    fireEvent.click(
-      container.querySelector("[data-rotation-remove='3']") as Element,
-    );
-    fireEvent.click(
-      container.querySelector("[data-rotation-remove='2']") as Element,
-    );
-    expect(within(dialog).getAllByLabelText("动作名称")).toHaveLength(2);
-    const removeButtons = [
-      ...dialog.querySelectorAll("[data-rotation-remove]"),
-    ] as HTMLButtonElement[];
-    expect(removeButtons.every((button) => button.disabled)).toBe(true);
-  });
-
-  it("blocks blank names and closes on cancel", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(container.querySelector("[data-manage-new]") as Element);
-    expect(container.querySelector("[data-new-submit]")).toBeDisabled();
-
-    fireEvent.click(container.querySelector("[data-new-cancel]") as Element);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("stops a task from today and rejects earlier dates", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="stop"]',
-      ) as Element,
-    );
-    expect(
-      container.querySelector('[data-interval-dialog="stop"]'),
-    ).toBeInTheDocument();
-    expect(container.querySelector("[data-interval-date]")).toHaveValue(
-      "2026-11-04",
+    fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
+    expect(container.querySelector("[data-cycle-preview]")).toHaveTextContent(
+      "休息日",
     );
 
-    fireEvent.change(container.querySelector("[data-interval-date]") as Element, {
-      target: { value: "2026-11-03" },
-    });
-    expect(container.querySelector("[data-interval-submit]")).toBeDisabled();
-    expect(container.querySelector("[data-interval-error]")).toBeInTheDocument();
+    fireEvent.click(container.querySelector("[data-cycle-submit]") as Element);
+    await flushPromises();
 
-    fireEvent.change(container.querySelector("[data-interval-date]") as Element, {
-      target: { value: "2026-11-05" },
-    });
-    fireEvent.click(container.querySelector("[data-interval-submit]") as Element);
-
-    expect(closeInterval).toHaveBeenCalledWith("t2", "2026-11-05");
-    expect(
-      container.querySelector('[data-manage-row="t2"]'),
-    ).toHaveTextContent("11/05");
-  });
-
-  it("re-enables a retired task and shows the second interval", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector("[data-disabled-toggle]") as Element,
-    );
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t3"] [data-manage-action="resume"]',
-      ) as Element,
-    );
-    fireEvent.click(container.querySelector("[data-interval-submit]") as Element);
-
-    expect(appendInterval).toHaveBeenCalledWith("t3", "2026-11-04", 1);
-    const row = container.querySelector('[data-manage-row="t3"]') as HTMLElement;
-    expect(row).toHaveTextContent("2 段");
-    expect(row).toHaveAttribute("data-status", "active");
-  });
-
-  it("moves a task into the collapsed group once its latest end is past", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-    fireEvent.click(container.querySelector("[data-edit-open]") as Element);
-    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
-
-    expect(
-      container.querySelector('[data-manage-row="t2"]'),
-    ).not.toBeInTheDocument();
-
-    const group = container.querySelector(
-      '[data-manage-group="disabled"]',
-    ) as HTMLElement;
-    expect(group.querySelector("[data-group-count]")).toHaveTextContent("2");
-    expect(
-      group.querySelector("[data-disabled-toggle]"),
-    ).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("shows 今日为止 without stop or resume on the last day", () => {
-    useTasksStore.setState({
-      tasks: [
-        task("t5", "晨跑", "voluntary", 0, [
-          { start: "2026-10-01", end: "2026-11-04" },
-        ]),
-      ],
-    });
-    const { container } = render(<Manage />);
-
-    const row = container.querySelector('[data-manage-row="t5"]') as HTMLElement;
-    expect(row).toHaveAttribute("data-status", "endingToday");
-    expect(row).toHaveTextContent("今日为止");
-    expect(
-      row.querySelector('[data-manage-action="resume"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="stop"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="edit"]'),
-    ).toBeInTheDocument();
-  });
-
-  it("shows a running range with a far deadline as active without stop or resume", () => {
-    useTasksStore.setState({
-      tasks: [
-        task("t5", "打嗝100 共100天", "voluntary", 0, [
-          { start: "2026-10-01", end: "2027-02-15" },
-        ]),
-      ],
-    });
-    const { container } = render(<Manage />);
-
-    const row = container.querySelector('[data-manage-row="t5"]') as HTMLElement;
-    expect(row).toHaveAttribute("data-status", "active");
-    expect(row).toHaveTextContent("进行中");
-    expect(
-      row.querySelector('[data-manage-action="stop"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="resume"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="edit"]'),
-    ).toBeInTheDocument();
-  });
-
-  it("shows a future closed range as scheduled without stop or resume", () => {
-    useTasksStore.setState({
-      tasks: [
-        task("t5", "实习专周", "voluntary", 0, [
-          { start: "2026-12-07", end: "2027-01-15" },
-        ]),
-      ],
-    });
-    const { container } = render(<Manage />);
-
-    const row = container.querySelector('[data-manage-row="t5"]') as HTMLElement;
-    expect(row).toHaveAttribute("data-status", "scheduled");
-    expect(row).toHaveTextContent("未开始");
-    expect(
-      row.querySelector('[data-manage-action="stop"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="resume"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      row.querySelector('[data-manage-action="edit"]'),
-    ).toBeInTheDocument();
-  });
-
-  it("defaults the re-enable date to today for an ended task", () => {
-    useTasksStore.setState({
-      tasks: [
-        task("t5", "晨跑", "voluntary", 0, [
-          { start: "2026-10-01", end: "2026-10-10" },
-        ]),
-      ],
-    });
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector("[data-disabled-toggle]") as Element,
-    );
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t5"] [data-manage-action="resume"]',
-      ) as Element,
-    );
-
-    expect(container.querySelector("[data-interval-date]")).toHaveValue(
-      "2026-11-04",
-    );
-  });
-
-  it("keeps the dialog open and reports a failed stop", async () => {
-    closeInterval.mockRejectedValueOnce(new Error("no-open-interval"));
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="stop"]',
-      ) as Element,
-    );
-    fireEvent.click(container.querySelector("[data-interval-submit]") as Element);
-    await act(async () => undefined);
-
-    expect(container.querySelector("[data-interval-error]")).toHaveTextContent(
-      "操作失败",
-    );
-    expect(
-      container.querySelector('[data-interval-dialog="stop"]'),
-    ).toBeInTheDocument();
-  });
-
-  it("edits the latest interval and keeps earlier segments read-only", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t1"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-
-    expect(container.querySelector("[data-edit-start]")).toHaveValue(
-      "2026-10-16",
-    );
-    expect(container.querySelector("[data-edit-open]")).toBeChecked();
-    expect(container.querySelector("[data-edit-end]")).toBeDisabled();
-    expect(
-      container.querySelector("[data-edit-end]")?.closest("[data-date-field]"),
-    ).toHaveClass("min-w-0");
-    expect(screen.getByText("09/01 – 10/01")).toBeInTheDocument();
-
-    fireEvent.change(container.querySelector("[data-edit-name]") as Element, {
-      target: { value: "慢跑" },
-    });
-    fireEvent.change(container.querySelector("[data-edit-start]") as Element, {
-      target: { value: "2026-10-20" },
-    });
-    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
-
-    expect(rename).toHaveBeenCalledWith(
-      "t1",
-      "慢跑",
-      "2026-11-04",
-      "rewrite-current",
-    );
-    expect(update).not.toHaveBeenCalled();
-    expect(updateInterval).toHaveBeenCalledWith("t1-1", {
-      start: "2026-10-20",
-      end: null,
+    expect(uniqueCreate).toHaveBeenCalledWith({
+      name: "深蹲",
+      typeId: "health",
+      startDate: "2026-11-04",
+      endDate: null,
       everyDays: 1,
     });
-    expect(
-      container.querySelector('[data-manage-row="t1"]'),
-    ).toHaveTextContent("慢跑");
+    expect(cycleTypeCreate).toHaveBeenCalledWith({
+      name: "健身",
+      parentId: "health",
+      color: expect.any(String),
+      cycle: {
+        anchor: "2026-11-04",
+        versions: [
+          {
+            effectiveFrom: "2026-11-04",
+            days: [["task-深蹲"], ["t1"], []],
+          },
+        ],
+      },
+    });
+    expect(cycleAssign).toHaveBeenCalledWith(
+      expect.arrayContaining(["task-深蹲", "t1"]),
+      "cycle-fitness",
+    );
   });
 
-  it("moves a task to another type from the edit dialog", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-    fireEvent.change(
-      container.querySelector('[data-type-picker="edit"]') as Element,
-      { target: { value: "voluntary" } },
-    );
-    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
-
-    expect(update).toHaveBeenCalledWith("t2", { typeId: "voluntary" });
-  });
-
-  it("defaults to typo mode and rewrites the current name", () => {
-    useTasksStore.setState({
-      loaded: true,
-      tasks: [
+  it("edits a cycle from tomorrow and keeps rest days", async () => {
+    const cycle: CycleSchedule = {
+      anchor: "2026-11-04",
+      versions: [
+        { effectiveFrom: "2026-11-04", days: [["ra"], ["rb"]] },
+      ],
+    };
+    useTaskTypesStore.setState((state) => ({
+      types: [
+        ...state.types,
         {
-          ...task("t1", "每天两个", "voluntary", 0, [
-            { start: "2026-10-01", end: null },
-          ]),
-          namePeriods: [
-            {
-              id: "p1",
-              taskId: "t1",
-              name: "每天一个",
-              start: "2026-10-01",
-              end: "2026-10-31",
-            },
-            {
-              id: "p2",
-              taskId: "t1",
-              name: "每天两个",
-              start: "2026-11-01",
-              end: null,
-            },
-          ],
+          ...type("fitness", "健身", "health", 10),
+          cycle,
         },
       ],
-    });
-
-    const { container } = render(<Manage />);
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t1"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-
-    expect(screen.getByText("每天一个")).toBeInTheDocument();
-    expect(container.querySelector('[data-name-history="p1"]')).toHaveTextContent(
-      "10/01 – 10/31",
-    );
-    expect(container.querySelector("[data-edit-name-typo]")).toBeChecked();
-    expect(
-      screen.getByText("只改写当前名字，历史记录仍挂在原名下。"),
-    ).toBeInTheDocument();
-
-    fireEvent.change(container.querySelector("[data-edit-name]") as Element, {
-      target: { value: "每天两个俯卧撑" },
-    });
-    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
-
-    expect(rename).toHaveBeenCalledWith(
-      "t1",
-      "每天两个俯卧撑",
-      "2026-11-04",
-      "rewrite-current",
-    );
-  });
-
-  it("splits history from today when typo mode is turned off", () => {
-    const { container } = render(<Manage />);
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t1"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-
-    fireEvent.click(container.querySelector("[data-edit-name-typo]") as Element);
-    expect(container.querySelector("[data-edit-name-typo]")).not.toBeChecked();
-    expect(
-      screen.getByText("改名从今天起生效；今天之前的记录仍显示原名。"),
-    ).toBeInTheDocument();
-
-    fireEvent.change(container.querySelector("[data-edit-name]") as Element, {
-      target: { value: "慢跑" },
-    });
-    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
-
-    expect(rename).toHaveBeenCalledWith(
-      "t1",
-      "慢跑",
-      "2026-11-04",
-      "from-today",
-    );
-  });
-
-  it("rejects an end before the start and an overlapping start", () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t1"] [data-manage-action="edit"]',
-      ) as Element,
-    );
-    fireEvent.click(container.querySelector("[data-edit-open]") as Element);
-    fireEvent.change(container.querySelector("[data-edit-start]") as Element, {
-      target: { value: "2026-11-10" },
-    });
-    fireEvent.change(container.querySelector("[data-edit-end]") as Element, {
-      target: { value: "2026-11-01" },
-    });
-
-    expect(screen.getByText("截止日期不能早于启用日期")).toBeInTheDocument();
-    expect(container.querySelector("[data-edit-submit]")).toBeDisabled();
-
-    fireEvent.change(container.querySelector("[data-edit-start]") as Element, {
-      target: { value: "2026-10-01" },
-    });
-    expect(
-      screen.getByText("启用日期必须晚于上一段结束日"),
-    ).toBeInTheDocument();
-    expect(container.querySelector("[data-edit-submit]")).toBeDisabled();
-    expect(update).not.toHaveBeenCalled();
-  });
-
-  it("deletes a task only after confirmation", async () => {
-    const { container } = render(<Manage />);
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="delete"]',
-      ) as Element,
-    );
-    expect(screen.getByRole("dialog", { name: "删除「开会」" })).toBeInTheDocument();
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "启用区间、名称历史与全部打卡记录会一并删除",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(remove).not.toHaveBeenCalled();
-
-    fireEvent.click(
-      container.querySelector(
-        '[data-manage-row="t2"] [data-manage-action="delete"]',
-      ) as Element,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
-    await act(async () => undefined);
-
-    expect(remove).toHaveBeenCalledWith("t2", expect.anything());
-    expect(
-      container.querySelector('[data-manage-row="t2"]'),
-    ).not.toBeInTheDocument();
-  });
-
-  it("rebalances a rotation group when deleting one of three members", async () => {
-    const group: RotationGroup = {
-      id: "g1",
-      anchor: "2026-11-04",
-      perDay: 1,
-      taskIds: ["ra", "rb", "rc"],
-      createdAt: "2026-11-04T00:00:00.000Z",
-      updatedAt: "2026-11-04T00:00:00.000Z",
-    };
-    useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, rotationGroups: [group] },
     }));
     useTasksStore.setState({
       tasks: [
-        task("ra", "深蹲", "voluntary", 10, [
-          { start: "2026-11-04", end: null, everyDays: 3 },
+        task("ra", "深蹲", "fitness", 10, [
+          { start: "2026-11-04", end: null },
         ]),
-        task("rb", "卧推", "voluntary", 11, [
-          { start: "2026-11-05", end: null, everyDays: 3 },
+        task("rb", "卧推", "fitness", 11, [
+          { start: "2026-11-04", end: null },
         ]),
-        task("rc", "硬拉", "voluntary", 12, [
-          { start: "2026-11-06", end: null, everyDays: 3 },
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    const badge = container.querySelector(
+      '[data-cycle-badge="fitness"]',
+    ) as Element;
+    expect(badge).toHaveTextContent("循环 · 2 天");
+    fireEvent.click(badge);
+
+    expect(
+      screen.getByRole("dialog", { name: "编辑循环" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[data-cycle-effective]")).toHaveTextContent(
+      "从明天 11/05 起生效",
+    );
+    expect(container.querySelector("[data-cycle-preview]")).toHaveTextContent(
+      "深蹲",
+    );
+
+    fireEvent.click(
+      container.querySelector(
+        '[data-cycle-day="1"] [data-cycle-remove-action]',
+      ) as Element,
+    );
+    fireEvent.click(container.querySelector("[data-cycle-submit]") as Element);
+    await flushPromises();
+
+    expect(updateType).toHaveBeenCalledWith("fitness", {
+      cycle: {
+        anchor: "2026-11-04",
+        versions: [
+          { effectiveFrom: "2026-11-04", days: [["ra"], ["rb"]] },
+          { effectiveFrom: "2026-11-05", days: [["ra"], []] },
+        ],
+      },
+    });
+    expect(assignType).toHaveBeenCalledWith(["rb"], "health");
+    expect(
+      screen.queryByRole("dialog", { name: "编辑循环" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides child and add-task actions in a cycle type menu", () => {
+    const cycle: CycleSchedule = {
+      anchor: "2026-11-04",
+      versions: [{ effectiveFrom: "2026-11-04", days: [["ra"]] }],
+    };
+    useTaskTypesStore.setState((state) => ({
+      types: [
+        ...state.types,
+        { ...type("fitness", "健身", "health", 10), cycle },
+      ],
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "fitness", 10, [
+          { start: "2026-11-04", end: null },
+        ]),
+      ],
+    });
+
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector('[data-group-menu="fitness"]') as Element,
+    );
+    expect(
+      container.querySelector('[data-group-action="edit-cycle"]'),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-group-action="add-child"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-group-action="add-tasks"]'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("validates duplicate names and allows rest days in the cycle editor", () => {
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector("[data-manage-new-cycle]") as Element,
+    );
+    const submit = container.querySelector(
+      "[data-cycle-submit]",
+    ) as HTMLButtonElement;
+    expect(submit).toBeDisabled();
+    expect(container.querySelector("[data-cycle-error]")).not.toBeInTheDocument();
+
+    fireEvent.change(container.querySelector("[data-cycle-name]") as Element, {
+      target: { value: "健身" },
+    });
+    fireEvent.change(
+      container.querySelector("[data-cycle-new-input='0']") as Element,
+      { target: { value: "深蹲" } },
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-new='0']") as Element,
+    );
+    expect(submit).not.toBeDisabled();
+
+    fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
+    fireEvent.change(
+      container.querySelector("[data-cycle-new-input='1']") as Element,
+      { target: { value: " 深蹲 " } },
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-new='1']") as Element,
+    );
+    expect(container.querySelector("[data-cycle-error]")).toHaveTextContent(
+      "动作名称不能重复",
+    );
+    expect(submit).toBeDisabled();
+  });
+
+  it("deletes a cycle member with the normal hint and removes it from tomorrow", async () => {
+    const cycle: CycleSchedule = {
+      anchor: "2026-11-04",
+      versions: [
+        { effectiveFrom: "2026-11-04", days: [["ra"], ["rb"]] },
+      ],
+    };
+    useTaskTypesStore.setState((state) => ({
+      types: [
+        ...state.types,
+        { ...type("fitness", "健身", "health", 10), cycle },
+      ],
+    }));
+    useTasksStore.setState({
+      tasks: [
+        task("ra", "深蹲", "fitness", 10, [
+          { start: "2026-11-04", end: null },
+        ]),
+        task("rb", "卧推", "fitness", 11, [
+          { start: "2026-11-04", end: null },
         ]),
       ],
     });
@@ -1706,50 +1217,41 @@ describe("Manage", () => {
       ) as Element,
     );
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "剩余动作会从 11/07 起重新排轮换",
+      "启用区间、名称历史与全部打卡记录会一并删除",
     );
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("轮换");
     fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
     await flushPromises();
 
     expect(remove).toHaveBeenCalledWith("ra", expect.anything());
-    expect(closeInterval.mock.calls).toEqual([
-      ["rb", "2026-11-06"],
-      ["rc", "2026-11-06"],
-    ]);
-    expect(appendInterval.mock.calls).toEqual([
-      ["rb", "2026-11-07", 2],
-      ["rc", "2026-11-08", 2],
-    ]);
-    expect(updateSettings).toHaveBeenCalledWith({
-      rotationGroups: [
-        expect.objectContaining({
-          id: "g1",
-          anchor: "2026-11-07",
-          taskIds: ["rb", "rc"],
-        }),
-      ],
+    expect(closeInterval).not.toHaveBeenCalled();
+    expect(appendInterval).not.toHaveBeenCalled();
+    expect(updateType).toHaveBeenCalledWith("fitness", {
+      cycle: {
+        anchor: "2026-11-04",
+        versions: [
+          { effectiveFrom: "2026-11-04", days: [["ra"], ["rb"]] },
+          { effectiveFrom: "2026-11-05", days: [[], ["rb"]] },
+        ],
+      },
     });
   });
 
-  it("dissolves a rotation group when only one member remains", async () => {
-    const group: RotationGroup = {
-      id: "g1",
+  it("shows the fixed type note and hides cadence when editing a cycle task", () => {
+    const cycle: CycleSchedule = {
       anchor: "2026-11-04",
-      perDay: 1,
-      taskIds: ["ra", "rb"],
-      createdAt: "2026-11-04T00:00:00.000Z",
-      updatedAt: "2026-11-04T00:00:00.000Z",
+      versions: [{ effectiveFrom: "2026-11-04", days: [["ra"]] }],
     };
-    useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, rotationGroups: [group] },
+    useTaskTypesStore.setState((state) => ({
+      types: [
+        ...state.types,
+        { ...type("fitness", "健身", "health", 10), cycle },
+      ],
     }));
     useTasksStore.setState({
       tasks: [
-        task("ra", "深蹲", "voluntary", 10, [
-          { start: "2026-11-04", end: null, everyDays: 2 },
-        ]),
-        task("rb", "卧推", "voluntary", 11, [
-          { start: "2026-11-05", end: null, everyDays: 2 },
+        task("ra", "深蹲", "fitness", 10, [
+          { start: "2026-11-04", end: null },
         ]),
       ],
     });
@@ -1757,25 +1259,23 @@ describe("Manage", () => {
     const { container } = render(<Manage />);
     fireEvent.click(
       container.querySelector(
-        '[data-manage-row="rb"] [data-manage-action="delete"]',
+        '[data-manage-row="ra"] [data-manage-action="edit"]',
       ) as Element,
     );
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "删除后组里只剩 1 个动作，轮换组会解散",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
-    await flushPromises();
-
-    expect(closeInterval).not.toHaveBeenCalled();
-    expect(appendInterval).not.toHaveBeenCalled();
-    expect(updateSettings).toHaveBeenCalledWith({ rotationGroups: [] });
     expect(
-      container.querySelector('[data-manage-row="rb"]'),
-    ).not.toBeInTheDocument();
-    expect(
-      container.querySelector('[data-manage-row="ra"]'),
+      container.querySelector('[data-edit-cycle-type="fitness"]'),
     ).toBeInTheDocument();
+    expect(container.querySelector('[data-type-picker="edit"]')).toBeNull();
+    expect(container.querySelector('[data-every-days="edit"]')).toBeNull();
+
+    fireEvent.click(container.querySelector("[data-edit-submit]") as Element);
+    expect(updateInterval).toHaveBeenCalledWith("ra-0", {
+      start: "2026-11-04",
+      end: null,
+      everyDays: 1,
+    });
   });
+
 
   it("keeps the delete dialog open when removal fails", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});

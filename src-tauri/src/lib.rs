@@ -386,6 +386,12 @@ pub fn run() {
             sql: include_str!("../migrations/006_task_types.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 7,
+            description: "task type cycle",
+            sql: include_str!("../migrations/007_task_type_cycle.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

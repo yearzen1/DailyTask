@@ -1,17 +1,24 @@
 import { useMemo } from "react";
 
+import { buildCycleIndex } from "../../domain/cycle";
 import { logicalToday } from "../../domain/date";
 import { namePeriodsOf } from "../../domain/names";
 import { completionRate30, taskStreak } from "../../domain/stats";
+import {
+  DEFAULT_TASK_TYPES,
+  resolveTaskTypes,
+} from "../../domain/taskTypes";
 import type {
   Checkin,
   NamePeriod,
   Settings,
   Task,
+  TaskType,
 } from "../../domain/types";
 import { useCheckinsStore } from "../checkinsStore";
 import { useDayNow } from "../dayStore";
 import { useSettingsStore } from "../settingsStore";
+import { useTaskTypesStore } from "../taskTypesStore";
 import { useTasksStore } from "../tasksStore";
 
 export interface TaskStat {
@@ -44,8 +51,10 @@ export function buildStats(
   checkins: Map<string, Checkin>,
   settings: Settings,
   now: Date,
+  types: readonly TaskType[] = DEFAULT_TASK_TYPES,
 ): StatsData {
   const today = logicalToday(now, settings.dayStartHour);
+  const cycles = buildCycleIndex(resolveTaskTypes(types));
   const rows = [...tasks]
     .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt))
     .flatMap((task) => {
@@ -66,8 +75,8 @@ export function buildStats(
           namePeriod: period,
           name: period.name,
           current,
-          streak: taskStreak(task, checkins, today, settings, range),
-          rate: completionRate30(task, checkins, today, settings, range),
+          streak: taskStreak(task, checkins, today, settings, range, cycles),
+          rate: completionRate30(task, checkins, today, settings, range, cycles),
         };
       });
     });
@@ -79,10 +88,11 @@ export function useStats(): StatsData {
   const tasks = useTasksStore((state) => state.tasks);
   const checkins = useCheckinsStore((state) => state.byKey);
   const settings = useSettingsStore((state) => state.settings);
+  const types = useTaskTypesStore((state) => state.types);
   const now = useDayNow();
 
   return useMemo(
-    () => buildStats(tasks, checkins, settings, now),
-    [tasks, checkins, settings, now],
+    () => buildStats(tasks, checkins, settings, now, types),
+    [tasks, checkins, settings, now, types],
   );
 }

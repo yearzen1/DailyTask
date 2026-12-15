@@ -29,6 +29,7 @@ export function TaskTypePicker({
   const options = useMemo(
     () =>
       flattenTypeTree(resolveTaskTypes(types))
+        .filter((node) => !node.type.cycle)
         .filter((node) => !excludeIds?.has(node.type.id))
         .map((node) => ({
           id: node.type.id,

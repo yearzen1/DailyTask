@@ -75,6 +75,22 @@ describe("planTypeMove", () => {
     });
   });
 
+  it("rejects dropping anything inside a cycle type", () => {
+    const cycle: TaskType = {
+      ...type("fitness", null, 2),
+      cycle: {
+        anchor: "2026-12-14",
+        versions: [{ effectiveFrom: "2026-12-14", days: [["t"]] }],
+      },
+    };
+    const withCycle = [...types, cycle];
+    expect(planTypeMove(withCycle, "run", "fitness", "inside")).toBeNull();
+    expect(planTypeMove(withCycle, "run", "fitness", "before")).toEqual({
+      parentId: null,
+      index: 4,
+    });
+  });
+
   it("rejects self and descendants", () => {
     expect(planTypeMove(types, "health", "health", "inside")).toBeNull();
     expect(planTypeMove(types, "health", "deep", "inside")).toBeNull();

@@ -269,3 +269,49 @@ describe("useTodayData", () => {
     expect(result.current.voluntary[0].state).toBe("pending");
   });
 });
+
+describe("cycle types in today", () => {
+  it("shows only tasks scheduled by the active cycle version", () => {
+    const cycleType: TaskType = {
+      id: "fitness",
+      name: "健身",
+      parentId: "voluntary",
+      order: 1,
+      systemKey: null,
+      color: null,
+      cycle: {
+        anchor: "2026-11-01",
+        versions: [{ effectiveFrom: "2026-11-01", days: [["c1"], ["c2"], []] }],
+      },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    };
+    const types: TaskType[] = [
+      { ...cycleType, id: "voluntary", name: null, parentId: null, order: 0, systemKey: "voluntary", cycle: null },
+      { ...cycleType, id: "forced", name: null, parentId: null, order: 1, systemKey: "forced", cycle: null },
+      cycleType,
+    ];
+    const cycleTask = (id: string, order: number): Task => ({
+      id,
+      name: id,
+      typeId: "fitness",
+      category: "voluntary",
+      intervals: [{ id: `i-${id}`, taskId: id, start: "2026-11-01", end: null }],
+      order,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+
+    const data = buildToday(
+      [cycleTask("c2", 1), cycleTask("c1", 0)],
+      new Map(),
+      DEFAULT_SETTINGS,
+      [],
+      NOW,
+      types,
+    );
+
+    expect(data.voluntary.map((row) => row.task.id)).toEqual(["c2"]);
+    expect(data.groups.find((group) => group.type.id === "fitness")?.rows.map((row) => row.task.id)).toEqual(["c2"]);
+  });
+});

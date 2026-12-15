@@ -54,6 +54,10 @@ export function typeName(type: TaskType): string | null {
   return type.name?.trim() ? type.name.trim() : null;
 }
 
+export function isCycleTaskType(type: { cycle?: unknown } | null | undefined): boolean {
+  return Boolean(type?.cycle);
+}
+
 export function typeDisplayName(
   type: TaskType,
   translate: (key: MessageKey) => string,

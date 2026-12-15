@@ -88,3 +88,47 @@ describe("buildGridData", () => {
     expect(data.cellState(history, "2026-11-02")).toBe("none");
   });
 });
+
+describe("cycle schedules in grid cells", () => {
+  it("marks only cycle scheduled dates and leaves rest days blank", () => {
+    const fitness = {
+      id: "fitness",
+      name: "健身",
+      parentId: null,
+      order: 0,
+      systemKey: null,
+      color: null,
+      cycle: {
+        anchor: "2026-11-01",
+        versions: [{ effectiveFrom: "2026-11-01", days: [["c"], []] }],
+      },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    };
+    const cycleTask: Task = {
+      id: "c",
+      name: "深蹲",
+      typeId: "fitness",
+      category: "voluntary",
+      intervals: [
+        { id: "c-i", taskId: "c", start: "2026-11-01", end: null, everyDays: 1 },
+      ],
+      order: 0,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    };
+
+    const data = buildGridData(
+      [cycleTask],
+      new Map(),
+      DEFAULT_SETTINGS,
+      NOW,
+      [fitness as never],
+    );
+    expect(data.groups.voluntary).toHaveLength(1);
+    const row = data.groups.typeGroups.find((group) => group.type?.id === "fitness")?.rows[0];
+    expect(row).toBeDefined();
+    expect(data.cellState(row as never, "2026-11-01")).toBe("missed");
+    expect(data.cellState(row as never, "2026-11-02")).toBe("none");
+  });
+});

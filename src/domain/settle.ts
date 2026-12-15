@@ -1,4 +1,5 @@
-import { isApplicable } from "./applicability";
+import { isTaskApplicable } from "./applicability";
+import type { CycleIndex } from "./cycle";
 import { checkinKey } from "./keys";
 import type {
   CellState,
@@ -24,8 +25,9 @@ export function projectCell(
   checkin: Checkin | undefined,
   settings: Settings,
   today: string,
+  cycles?: CycleIndex,
 ): CellState {
-  if (!isApplicable(task.intervals, date)) {
+  if (!isTaskApplicable(task, date, cycles)) {
     return "none";
   }
   if (checkin) {
@@ -90,6 +92,7 @@ export function dayProgress(
   date: string,
   settings: Settings,
   today: string,
+  cycles?: CycleIndex,
 ): DayProgress {
   let done = 0;
   let missed = 0;
@@ -98,7 +101,7 @@ export function dayProgress(
   let applicable = 0;
 
   for (const task of tasks) {
-    if (!isApplicable(task.intervals, date)) {
+    if (!isTaskApplicable(task, date, cycles)) {
       continue;
     }
     applicable += 1;
@@ -109,6 +112,7 @@ export function dayProgress(
       checkins.get(checkinKey(task.id, date)),
       settings,
       today,
+      cycles,
     );
     switch (state) {
       case "done":

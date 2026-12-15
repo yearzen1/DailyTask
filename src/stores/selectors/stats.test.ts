@@ -106,3 +106,39 @@ describe("buildStats", () => {
     expect(data.rows[1].rate).toBeCloseTo(2 / 30);
   });
 });
+
+describe("cycle schedules in stats", () => {
+  it("counts only scheduled days for streak and completion", () => {
+    const cycleType = {
+      id: "fitness",
+      name: "健身",
+      parentId: null,
+      order: 0,
+      systemKey: null,
+      color: null,
+      cycle: {
+        anchor: "2026-11-01",
+        versions: [{ effectiveFrom: "2026-11-01", days: [["a"], [], ["a"]] }],
+      },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    };
+    const tasks: Task[] = [
+      {
+        ...task("a", 0, "2026-11-01"),
+        typeId: "fitness",
+        intervals: [{ id: "a-i", taskId: "a", start: "2026-11-01", end: null, everyDays: 5 }],
+      },
+    ];
+    const checkins = new Map<string, Checkin>([
+      [checkinKey("a", "2026-11-10"), checkin("a", "2026-11-10", "done")],
+      [checkinKey("a", "2026-11-09"), checkin("a", "2026-11-09", "done")],
+      [checkinKey("a", "2026-11-07"), checkin("a", "2026-11-07", "done")],
+    ]);
+
+    const data = buildStats(tasks, checkins, DEFAULT_SETTINGS, NOW, [cycleType as never]);
+
+    // 11-07 起连续适用日：7、9、10 都完成，11-08 休息。
+    expect(data.rows[0].streak).toBe(3);
+  });
+});

@@ -7,6 +7,7 @@ import {
   applicableTasks,
   currentInterval,
 } from "../../domain/applicability";
+import { buildCycleIndex } from "../../domain/cycle";
 import { diffDays, logicalToday } from "../../domain/date";
 import { checkinKey } from "../../domain/keys";
 import {
@@ -142,16 +143,18 @@ export function buildToday(
   const tree = resolveTaskTypes(types);
   const flat = flattenTypeTree(tree);
   const known = new Set(flat.map((node) => node.type.id));
+  const cycles = buildCycleIndex(tree);
   const rows: TodayTask[] = sortedTasksByType(
-    applicableTasks(tasks, today),
+    applicableTasks(tasks, today, cycles),
     tree,
   ).map((task) => {
     const checkin = checkins.get(checkinKey(task.id, today));
-    const interval = currentInterval(task.intervals, today);
+    const inCycle = cycles.bindingAt(task.id, today) !== null;
+    const interval = currentInterval(task.intervals, today, inCycle);
     const deadline = interval?.end ?? null;
     return {
       task,
-      state: projectCell(task, today, checkin, settings, today),
+      state: projectCell(task, today, checkin, settings, today, cycles),
       value: checkin?.value ?? null,
       deadline,
       deadlineDays: deadline === null ? null : diffDays(deadline, today),
@@ -215,7 +218,7 @@ export function buildToday(
     groups,
     typeStats,
     progress: combineProgress(
-      dayProgress(tasks, checkins, today, settings, today),
+      dayProgress(tasks, checkins, today, settings, today, cycles),
       todoStat,
     ),
     voluntaryStat: statOf(voluntary),

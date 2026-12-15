@@ -79,76 +79,20 @@ describe("sanitizeSettings", () => {
     ).toBeCloseTo(100, 5);
   });
 
-  it("keeps valid rotation groups and drops broken ones", () => {
-    const valid = {
-      id: "g1",
-      anchor: "2026-12-14",
-      perDay: 2,
-      taskIds: ["a", "b", "c"],
-      createdAt: "2026-12-14T00:00:00.000Z",
-      updatedAt: "2026-12-14T00:00:00.000Z",
-    };
+  it("ignores legacy rotationGroups from old settings", () => {
+    const settings = sanitizeSettings({
+      rotationGroups: [
+        {
+          id: "g1",
+          anchor: "2026-12-14",
+          perDay: 2,
+          taskIds: ["a", "b", "c"],
+        },
+      ],
+    }) as unknown as Record<string, unknown>;
 
-    expect(sanitizeSettings({ rotationGroups: [valid] }).rotationGroups).toEqual(
-      [valid],
-    );
-    expect(sanitizeSettings({ rotationGroups: "g1" }).rotationGroups).toEqual(
-      [],
-    );
-    expect(
-      sanitizeSettings({ rotationGroups: [{ ...valid, taskIds: ["a"] }] })
-        .rotationGroups,
-    ).toEqual([]);
-    expect(
-      sanitizeSettings({
-        rotationGroups: [{ ...valid, taskIds: ["a", "b", "b"] }],
-      }).rotationGroups,
-    ).toEqual([]);
-    expect(
-      sanitizeSettings({ rotationGroups: [{ ...valid, anchor: "12/14" }] })
-        .rotationGroups,
-    ).toEqual([]);
-    expect(
-      sanitizeSettings({ rotationGroups: [valid, { ...valid }] }).rotationGroups,
-    ).toHaveLength(1);
-  });
-
-  it("fills missing rotation timestamps instead of dropping the group", () => {
-    const [group] = sanitizeSettings({
-      rotationGroups: [{ id: "g1", anchor: "2026-12-14", taskIds: ["a", "b"] }],
-    }).rotationGroups;
-
-    expect(group).toMatchObject({
-      id: "g1",
-      anchor: "2026-12-14",
-      perDay: 1,
-      taskIds: ["a", "b"],
-      createdAt: "",
-      updatedAt: "",
-    });
-  });
-
-  it("normalizes rotation per-day into 1..member count", () => {
-    const base = {
-      id: "g1",
-      anchor: "2026-12-14",
-      taskIds: ["a", "b", "c"],
-      createdAt: "",
-      updatedAt: "",
-    };
-
-    expect(
-      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 9 }] })
-        .rotationGroups[0].perDay,
-    ).toBe(3);
-    expect(
-      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 0 }] })
-        .rotationGroups[0].perDay,
-    ).toBe(1);
-    expect(
-      sanitizeSettings({ rotationGroups: [{ ...base, perDay: 2.8 }] })
-        .rotationGroups[0].perDay,
-    ).toBe(2);
+    expect(settings.rotationGroups).toBeUndefined();
+    expect(settings).toEqual(DEFAULT_SETTINGS);
   });
 });
 

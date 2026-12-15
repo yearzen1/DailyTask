@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { buildCycleIndex } from "../../domain/cycle";
 import { logicalToday } from "../../domain/date";
 import {
   buildDateAxis,
@@ -11,7 +12,7 @@ import {
 import { checkinKey } from "../../domain/keys";
 import { isDateInNamePeriod } from "../../domain/names";
 import { projectCell, type CellState } from "../../domain/settle";
-import { DEFAULT_TASK_TYPES } from "../../domain/taskTypes";
+import { DEFAULT_TASK_TYPES, resolveTaskTypes } from "../../domain/taskTypes";
 import type { Checkin, Settings, Task, TaskType } from "../../domain/types";
 import { useCheckinsStore } from "../checkinsStore";
 import { useDayNow } from "../dayStore";
@@ -46,6 +47,7 @@ export function buildGridData(
   const today = logicalToday(now, settings.dayStartHour);
   const axis = buildDateAxis(tasks, today);
   const groups = groupTasks(tasks, today, types);
+  const cycles = buildCycleIndex(resolveTaskTypes(types));
   const states = new Map<string, CellState>();
 
   const cellState = (row: GridRow, date: string): CellState => {
@@ -61,6 +63,7 @@ export function buildGridData(
           checkins.get(checkinKey(row.task.id, date)),
           settings,
           today,
+          cycles,
         )
       : "none";
     states.set(key, state);

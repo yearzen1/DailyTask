@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { buildCycleIndex, createCycleSchedule } from "./cycle";
 import { checkinKey } from "./keys";
 import { combineProgress, dayProgress, projectCell } from "./settle";
+import type { TaskType } from "./types";
 import type { Checkin, CheckinStatus, Interval, Settings, Task } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 
@@ -134,6 +136,52 @@ describe("dayProgress", () => {
         "2026-11-02",
       ).ratio,
     ).toBe(0);
+  });
+});
+
+describe("cycle schedules in projection", () => {
+  const cycleType: TaskType = {
+    id: "fitness",
+    name: "健身",
+    parentId: null,
+    order: 0,
+    systemKey: null,
+    color: null,
+    cycle: createCycleSchedule("2026-11-02", [["t1"], []]),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("projects none on days the cycle does not schedule the task", () => {
+    const cycles = buildCycleIndex([cycleType]);
+    const t = task([open("2026-11-02")]);
+
+    expect(
+      projectCell(t, "2026-11-02", undefined, DEFAULT_SETTINGS, "2026-11-02", cycles),
+    ).toBe("pending");
+    expect(
+      projectCell(t, "2026-11-03", undefined, DEFAULT_SETTINGS, "2026-11-03", cycles),
+    ).toBe("none");
+    expect(
+      dayProgress(
+        [t],
+        new Map(),
+        "2026-11-03",
+        DEFAULT_SETTINGS,
+        "2026-11-03",
+        cycles,
+      ).applicable,
+    ).toBe(0);
+    expect(
+      dayProgress(
+        [t],
+        new Map(),
+        "2026-11-02",
+        DEFAULT_SETTINGS,
+        "2026-11-02",
+        cycles,
+      ).applicable,
+    ).toBe(1);
   });
 });
 

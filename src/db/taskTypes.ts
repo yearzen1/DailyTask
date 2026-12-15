@@ -1,8 +1,14 @@
+import { sanitizeCycleSchedule } from "../domain/cycle";
 import {
   compareTaskTypes,
   isTypeDescendant,
 } from "../domain/taskTypes";
-import type { TaskCategory, TaskType, TaskTypeColor } from "../domain/types";
+import type {
+  CycleSchedule,
+  TaskCategory,
+  TaskType,
+  TaskTypeColor,
+} from "../domain/types";
 import type { SqlDatabase } from "./client";
 
 export interface TaskTypeRow {
@@ -12,6 +18,8 @@ export interface TaskTypeRow {
   sort_order: number;
   system_key: TaskCategory | null;
   color: TaskTypeColor | null;
+  /** 循环日程 JSON；旧测试构造的行可缺省。 */
+  cycle_schedule?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -21,6 +29,8 @@ export type TaskTypeErrorCode =
   | "duplicate-name"
   | "empty-name"
   | "cycle"
+  | "parent-is-cycle"
+  | "invalid-cycle"
   | "has-tasks"
   | "has-children"
   | "last-type";
@@ -35,7 +45,19 @@ export class TaskTypeError extends Error {
   }
 }
 
+function cycleFromJson(raw: string | null | undefined): CycleSchedule | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    return sanitizeCycleSchedule(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
 export function taskTypeFromRow(row: TaskTypeRow): TaskType {
+  const cycle = cycleFromJson(row.cycle_schedule);
   return {
     id: row.id,
     name: row.name,
@@ -43,6 +65,7 @@ export function taskTypeFromRow(row: TaskTypeRow): TaskType {
     order: row.sort_order,
     systemKey: row.system_key,
     color: isTypeColor(row.color) ? row.color : null,
+    ...(cycle ? { cycle } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -65,7 +88,7 @@ function isTypeColor(value: unknown): value is TaskTypeColor {
 
 export async function listTaskTypes(db: SqlDatabase): Promise<TaskType[]> {
   const rows = await db.select<TaskTypeRow[]>(
-    "SELECT id, name, parent_id, sort_order, system_key, color, created_at, updated_at " +
+    "SELECT id, name, parent_id, sort_order, system_key, color, cycle_schedule, created_at, updated_at " +
       "FROM task_types ORDER BY sort_order ASC, created_at ASC, id ASC",
   );
   return rows.map(taskTypeFromRow);
@@ -76,6 +99,7 @@ export interface CreateTaskTypeInput {
   parentId?: string | null;
   color?: TaskTypeColor | null;
   order?: number;
+  cycle?: CycleSchedule | null;
 }
 
 async function siblingMaxOrder(
@@ -131,10 +155,18 @@ export async function createTaskType(
 
   const types = await listTaskTypes(db);
   const parentId = input.parentId ?? null;
-  if (parentId !== null && !types.some((type) => type.id === parentId)) {
+  const parent = parentId === null ? undefined : types.find((type) => type.id === parentId);
+  if (parentId !== null && !parent) {
     throw new TaskTypeError("not-found");
   }
+  if (parent?.cycle) {
+    throw new TaskTypeError("parent-is-cycle");
+  }
   ensureUniqueName(types, null, parentId, name);
+  const cycle = input.cycle == null ? null : sanitizeCycleSchedule(input.cycle);
+  if (input.cycle != null && cycle === null) {
+    throw new TaskTypeError("invalid-cycle");
+  }
 
   const order =
     input.order ?? (await siblingMaxOrder(db, parentId));
@@ -142,9 +174,18 @@ export async function createTaskType(
   const id = crypto.randomUUID();
 
   await db.execute(
-    "INSERT INTO task_types (id, name, parent_id, sort_order, system_key, color, created_at, updated_at) " +
-      "VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
-    [id, name, parentId, order, input.color ?? null, now, now],
+    "INSERT INTO task_types (id, name, parent_id, sort_order, system_key, color, cycle_schedule, created_at, updated_at) " +
+      "VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)",
+    [
+      id,
+      name,
+      parentId,
+      order,
+      input.color ?? null,
+      cycle ? JSON.stringify(cycle) : null,
+      now,
+      now,
+    ],
   );
 
   return {
@@ -154,6 +195,7 @@ export async function createTaskType(
     order,
     systemKey: null,
     color: input.color ?? null,
+    ...(cycle ? { cycle } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -165,6 +207,8 @@ export interface TaskTypePatch {
   parentId?: string | null;
   color?: TaskTypeColor | null;
   order?: number;
+  /** 非空设置循环日程；null 清空（类型退化为普通类型）。 */
+  cycle?: CycleSchedule | null;
 }
 
 export async function updateTaskType(
@@ -196,8 +240,12 @@ export async function updateTaskType(
   if ("parentId" in patch) {
     const parentId = patch.parentId ?? null;
     if (parentId !== null) {
-      if (!types.some((type) => type.id === parentId)) {
+      const parent = types.find((type) => type.id === parentId);
+      if (!parent) {
         throw new TaskTypeError("not-found");
+      }
+      if (parent.cycle) {
+        throw new TaskTypeError("parent-is-cycle");
       }
       if (parentId === id || isTypeDescendant(types, id, parentId)) {
         throw new TaskTypeError("cycle");
@@ -226,6 +274,16 @@ export async function updateTaskType(
   if ("color" in patch) {
     columns.push("color = ?");
     values.push(patch.color ?? null);
+  }
+
+  if ("cycle" in patch) {
+    const cycle =
+      patch.cycle == null ? null : sanitizeCycleSchedule(patch.cycle);
+    if (patch.cycle != null && cycle === null) {
+      throw new TaskTypeError("invalid-cycle");
+    }
+    columns.push("cycle_schedule = ?");
+    values.push(cycle ? JSON.stringify(cycle) : null);
   }
 
   if (columns.length === 0) {
@@ -278,8 +336,12 @@ export async function moveTaskType(
     throw new TaskTypeError("not-found");
   }
   if (parentId !== null) {
-    if (!types.some((type) => type.id === parentId)) {
+    const parent = types.find((type) => type.id === parentId);
+    if (!parent) {
       throw new TaskTypeError("not-found");
+    }
+    if (parent.cycle) {
+      throw new TaskTypeError("parent-is-cycle");
     }
     if (parentId === id || isTypeDescendant(types, id, parentId)) {
       throw new TaskTypeError("cycle");

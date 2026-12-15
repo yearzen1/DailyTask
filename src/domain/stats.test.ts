@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { buildCycleIndex, createCycleSchedule } from "./cycle";
 import { checkinKey } from "./keys";
 import { completionRate30, taskStreak } from "./stats";
+import type { TaskType } from "./types";
 import type { Checkin, CheckinStatus, Interval, Settings, Task } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 
@@ -233,6 +235,33 @@ describe("completionRate30", () => {
         end: "2026-10-31",
       }),
     ).toBeCloseTo(2 / 30);
+  });
+
+  it("counts cycle scheduled days only for streak and completion", () => {
+    const cycleType: TaskType = {
+      id: "fitness",
+      name: "健身",
+      parentId: null,
+      order: 0,
+      systemKey: null,
+      color: null,
+      cycle: createCycleSchedule("2026-11-02", [["t1"], [], ["t1"]]),
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const cycles = buildCycleIndex([cycleType]);
+    const t = makeTask("2026-11-02");
+    const checkins = withCheckins([
+      ["2026-11-02", "done"],
+      ["2026-11-04", "done"],
+      ["2026-11-07", "done"],
+      ["2026-11-10", "done"],
+    ]);
+
+    expect(taskStreak(t, checkins, TODAY, settings, undefined, cycles)).toBe(1);
+    // 11-02 done、11-04 done、11-07 done，其余适用日投影 missed。
+    expect(completionRate30(t, checkins, TODAY, settings, undefined, cycles)).toBeLessThan(1);
+    expect(completionRate30(t, checkins, TODAY, settings, undefined, cycles)).toBeGreaterThan(0);
   });
 
   it("anchors the 30 day window at the current period start", () => {

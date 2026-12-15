@@ -19,6 +19,7 @@ const MIGRATION = [
   "004_drop_recorded_status.sql",
   "005_task_name_periods.sql",
   "006_task_types.sql",
+  "007_task_type_cycle.sql",
 ]
   .map((name) =>
     readFileSync(resolve(process.cwd(), "src-tauri/migrations", name), "utf8"),

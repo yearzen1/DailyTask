@@ -1,5 +1,6 @@
 import { getSettings } from "../db/settings";
 import type { SqlDatabase } from "../db/client";
+import { migrateLegacyRotationGroups } from "../db/legacyRotation";
 import { listCheckins } from "../db/checkins";
 import { listTaskTypes } from "../db/taskTypes";
 import { listTasks } from "../db/tasks";
@@ -26,6 +27,7 @@ export interface AppData {
  * 其余按 tasks → taskTypes → checkins → todos 装载，全部就绪前不渲染业务视图。
  */
 export async function loadAppData(db: SqlDatabase): Promise<AppData> {
+  await migrateLegacyRotationGroups(db);
   const settings = await getSettings(db);
   const tasks = await listTasks(db);
   const taskTypes = await listTaskTypes(db);

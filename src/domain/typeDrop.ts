@@ -47,6 +47,10 @@ export function planTypeMove(
   if (isTypeDescendant(types, source.id, target.id)) {
     return null;
   }
+  // 循环类型必须是叶子，不能接收任何子类型。
+  if (position === "inside" && target.cycle) {
+    return null;
+  }
 
   const parentId = position === "inside" ? target.id : target.parentId;
   const siblings = types
