@@ -108,60 +108,82 @@ planTypeMove(types, sourceId, targetId, position): { parentId, index } | null
 - 旧数据只有 `category` 时按同名内置类型分组
 - 改父级不能形成环；同一父级下名称唯一
 
-## 2.7 计划与轮换
+## 2.7 计划与循环类型
 
 ```ts
-interface PlanBase { typeId: string; anchor: string }
-
-type PlanSpec =
-  | { kind: "single"; name: string; everyDays: number; end: string | null } & PlanBase
-  | { kind: "rotation"; names: string[]; perDay: number } & PlanBase;
+type PlanSpec = {
+  kind: "single";
+  typeId: string;
+  anchor: string;
+  name: string;
+  everyDays: number;
+  end: string | null;
+};
 
 type PlanError =
-  | "empty-name" | "duplicate-name"
-  | "too-few-members" | "too-many-members"
-  | "bad-anchor" | "missing-type" | "end-before-start";
+  | "empty-name" | "bad-anchor" | "missing-type" | "end-before-start";
 
-normalizePerDay(value: number, memberCount: number): number
-validateRotationNames(names: readonly string[]): PlanError | null
 validatePlan(spec: PlanSpec): PlanError | null
-previewPlan(spec: PlanSpec, days: number): { date: string; label: string }[]
-materializePlan(spec: PlanSpec): {
-  name: string; typeId: string; startDate: string;
-  endDate: string | null; everyDays: number;
-}[]
+materializePlan(spec: PlanSpec): PlanTaskInput[]
 
-interface RotationMembership {
-  group: RotationGroup;
-  index: number;
-  size: number;
-  perDay: number;
-  day: number;
+interface CycleScheduleVersion { effectiveFrom: string; days: string[][] }
+interface CycleSchedule { anchor: string; versions: CycleScheduleVersion[] }
+
+interface CycleBinding {
+  typeId: string;
+  dayIndex: number;
   dayCount: number;
+  scheduledToday: boolean;
 }
 
-buildRotationIndex(groups, tasks): Map<string, RotationMembership>
+interface CycleIndex {
+  bindingAt(taskId: string, date: string): CycleBinding | null;
+}
 
-rotationNextCycle(group: RotationGroup, today: string): string
-
-pruneRotationGroups(
-  groups: readonly RotationGroup[],
-  tasks: readonly Task[],
-): RotationGroup[]
-
-planRotationEdit({
-  group, tasks, members, perDay, today,
-}): RotationEditPlan
+isCycleType(type: TaskType): boolean
+sanitizeCycleSchedule(raw: unknown): CycleSchedule | null
+cycleVersionAt(schedule: CycleSchedule, date: string): CycleScheduleVersion | null
+cycleDayIndex(schedule: CycleSchedule, date: string): number
+cycleTasksOn(schedule: CycleSchedule, date: string): string[]
+buildCycleIndex(types: readonly TaskType[]): CycleIndex
+validateCyclePlanInput(input: CyclePlanInput): CyclePlanError | null
+previewCycleSchedule(
+  anchor: string,
+  days: string[][],
+  labels: Map<string, string>,
+  start: string,
+  count: number,
+): { date: string; dayIndex: number; label: string }[]
+nextCycleVersion(
+  schedule: CycleSchedule,
+  days: string[][],
+  effectiveFrom: string,
+): CycleSchedule
 ```
 
-- `materializePlan`：`single` → 1 条；`rotation` → N 条，第 `i` 条 `start = anchor + floor(i / perDay)`、`everyDays = ceil(N / perDay)`
-- `normalizePerDay`：取整后夹到 `1..成员数`；坏值按 1
-- `buildRotationIndex` 只认「每个成员都有 `start = anchor + floor(i / perDay)` 的开放区间」的组；不满足的组不返回
-- `rotationNextCycle`：当前周期按旧计划跑完后的下一个周期起点；`today < anchor` 时返回 `anchor`
-- `pruneRotationGroups`：只保留现存成员 ≥ 2 的组；< 2 的整组删除，用于删除任务失败、导入和启动兜底
-- `planRotationEdit`：把增删、调序、改每天动作数编译成改写 / 截断 / 追加 / 删除未来区间 / 新建任务的指令，由 `app/plan.ts` 执行
-- 运行时判定仍走 `isApplicable` / `applicableTasks`，轮换组不参与
+- `materializePlan`：`single` → 1 条任务输入
+- `buildCycleIndex`：扫描所有带 `cycle` 的类型，按日期选中各自最新生效版本；建立 `taskId → binding`，`scheduledToday` 表示当天 dayIndex 的列表是否包含该任务
+- 受循环控制的任务适用性：`binding.scheduledToday && 至少一段区间覆盖当天（忽略 everyDays）`
+- 不受循环控制的任务退回 `isApplicable(intervals, date)`（区间 + everyDays）
 - 完整契约与验收见 [specs/plan-spec.md](../specs/plan-spec.md)
+
+## 2.8 循环类型用例
+
+```ts
+// app/cycle.ts
+createCycleType(input: { name; parentId; color?; anchor; days: CycleEditorDay[] }): Promise<TaskType>
+updateCyclePlan(input: { typeId; days: CycleEditorDay[]; today }): Promise<{ effective: string }>
+assignTasksToTypeWithCycle(taskIds: string[], targetTypeId: string, today: string): Promise<void>
+deleteTaskWithCycleCleanup(taskId: string, confirmation: DeleteConfirmation, today: string): Promise<void>
+migrateLegacyRotationGroups(db: SqlDatabase): Promise<boolean>
+```
+
+- `createCycleType`：建叶子循环类型 + 新任务 + 移入已有普通任务
+- `updateCyclePlan`：从 `today + 1` 起追加/替换版本，新任务创建、移入/移出任务归属
+- `assignTasksToTypeWithCycle`：目标为循环类型时拒绝；从循环类型移出时追加明天版本并从日程删除
+- `deleteTaskWithCycleCleanup`：删除任务后尽力从各循环类型最新版本移除其 id，全部为空则清空日程
+- `migrateLegacyRotationGroups`：把 v0.1.28 有效 `rotationGroups` 迁移为循环类型并删除旧键
+- 完整规则与验收见 [specs/plan-spec.md](../specs/plan-spec.md)
 
 ## 3. 格子投影
 
@@ -174,8 +196,11 @@ projectCell(
   checkin: Checkin | undefined,
   settings: Settings,
   today: string,
+  cycles?: CycleIndex,
 ): CellState
 ```
+
+`dayProgress`、`taskStreak`、`completionRate30` 同样接受可选的 `CycleIndex` 作为末尾参数；选择器统一由类型列表构建一次并传入。
 
 判定顺序：
 

@@ -109,9 +109,12 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - `tasks.type_id` 是任务归属的唯一读取来源；`tasks.category` 只作为旧版本兼容列，写入时按类型根节点同步。
 - 删除类型：有直属任务或有子类型时拒绝；空类型才允许删除。
 
-### 2.3 轮换组
+### 2.3 循环类型日程
 
-轮换组不建表，存在 `settings` 表的 `rotationGroups` 键里（JSON 数组）。每条记录只有 `id / anchor / perDay / taskIds / createdAt / updatedAt`，不参与适用性判定；任务本身的区间才是唯一调度来源。删除成员任务时会自动重排剩余成员或解散组；现存成员不足 2 个的组在启动 / 打开任务管理 / 导入后自动清理。规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
+- `task_types` 增加可空列 `cycle_schedule TEXT`（JSON）：`{ anchor, versions: [{ effectiveFrom, days: string[][] }] }`；`NULL` 为普通类型。
+- 不建新表；日程随类型行读写，随导出/导入一起走 `taskTypes`。
+- 循环类型必须是叶子；适用性由 `buildCycleIndex` 跨所有循环类型版本计算，规则见 [specs/plan-spec.md](../specs/plan-spec.md)。
+- 旧 `settings.rotationGroups` 在启动加载时一次性迁移为循环类型并删除该键；旧 JSON 导入忽略该键。
 
 ## 3. 迁移历史
 
@@ -123,6 +126,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | 4 | `004_drop_recorded_status.sql` | 重建 checkins，移除 `recorded`，旧值转 `done` |
 | 5 | `005_task_name_periods.sql` | 新增 `task_name_periods`，按最早区间启用日回填一段 |
 | 6 | `006_task_types.sql` | 新增 `task_types`；插入两个内置类型；`tasks` 加 `type_id` 并回填 |
+| 7 | `007_task_type_cycle.sql` | `task_types` 加可空列 `cycle_schedule`（循环类型日程 JSON） |
 
 规则：
 
@@ -179,7 +183,8 @@ CASE WHEN status = 'recorded' THEN 'done' ELSE status END
 - 旧 JSON 的 `recorded` 转 `done`
 - 旧 JSON 缺少 `everyDays` 按 `1` 处理
 - 导出不包含备份文件和 WebView localStorage
-- `settings.rotationGroups` 随设置一起导出；没有该键的旧文件按空数组处理
+- `taskTypes[].cycle` 可选，随类型导出/导入；旧文件缺少时按 `null` 处理
+- `settings.rotationGroups` 已移除；旧文件中出现时导入忽略，启动时旧数据另行迁移为循环类型
 
 ## 5. 备份
 

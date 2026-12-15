@@ -31,33 +31,30 @@
 | `order` | number | 同级 `sort_order` |
 | `systemKey` | `voluntary` / `forced` \| null | 内置类型标记 |
 | `color` | string \| null | 调色板 key；null 用默认色 |
+| `cycle` | CycleSchedule \| null | 非空 = 循环类型（叶子）；含 `anchor` 与带生效日期的日安排版本 |
 
 - 一个任务只属于一个类型
 - 类型可任意嵌套；父组折叠隐藏全部子孙
 - 内置类型与自定义类型行为一致，可拖动、嵌套和删除；有任务或子类型时拒绝删除
 - 同一父级下名称唯一；不能把类型挂到自己的子孙下
+- 循环类型必须是叶子，不能有子类型；普通任务只能通过循环编辑器加入循环类型
 
-## 1.6 RotationGroup（轮换组）
+## 1.6 CycleSchedule（循环类型日程）
 
-轮换组是一组任务按日历分块轮流出现，例如健身的「深蹲 / 卧推 / 硬拉」，也可以设置每天做多个动作。它只是创建与编辑期的编排信息：编译成错开的区间，运行时不参与判定。
+循环类型是类型树上带日程的特殊叶子类型。日程按天排列，例如 Day 1 深蹲 + 卧推、Day 2 休息、Day 3 硬拉；任务是它下面的直属普通任务，仍各自独立打勾、填值、统计。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | UUID |
-| `anchor` | `YYYY-MM-DD` | 当前周期的第 1 天；编辑重排后更新 |
-| `perDay` | number | 每天做几个动作，1–成员数；缺省 1 |
-| `taskIds` | string[] | 按轮换顺序排列的任务 id，2–12 个 |
-| `createdAt` | ISO string | |
-| `updatedAt` | ISO string | |
+| `anchor` | `YYYY-MM-DD` | 循环第 0 天的基准日；同一循环的所有版本共享，编辑不改 |
+| `versions` | CycleScheduleVersion[] | 按 `effectiveFrom` 升序、不重复；第一版 `effectiveFrom = anchor` |
+| `versions[].effectiveFrom` | `YYYY-MM-DD` | 本版本开始生效日（含当天） |
+| `versions[].days` | string[][] | 按顺序的日安排；每天是任务 id 列表；空数组 = 休息日 |
 
-- `dayCount = ceil(成员数 / perDay)`
-- 第 `i` 个成员的开放区间 `start = anchor + floor(i / perDay)`，`everyDays = dayCount`
-- 元数据存在 `settings.rotationGroups`，不建表
-- 成员被编辑、停用或删除后组失效：显示「轮换组（需修复）」，任务仍按自己的区间运行
-- 删除成员任务：剩余现存成员 ≥ 2 时从下个周期自动重排；< 2 时组解散，最后任务保留自己的区间
-- 启动 / 打开任务管理 / 导入后清理「现存成员 < 2」的组
-- 一个任务最多属于一个有效轮换组
-- 编辑从下一个周期起点生效，当前周期按旧计划跑完
+- 日期 `d` 取 `effectiveFrom <= d` 的最新版本；`dayIndex = mod(diffDays(d, anchor), days.length)`
+- 任务受循环控制时：当天在其日安排中，且至少一段区间覆盖当天（只看起止，不看 `everyDays`）才适用
+- 任务在某天不被任何循环版本包含时，按普通任务走区间 + `everyDays`
+- 编辑保存生成从明天起生效的新版本；历史与今天沿用旧版本，不改任何任务区间
+- 删除/移出任务只从明天起的新版本里移除它，其他天不重排
 - 详细规则见 [specs/plan-spec.md](../specs/plan-spec.md)
 
 ## 2. Interval

@@ -1,51 +1,22 @@
-# 计划规格（PlanSpec）与轮换组
+# 计划规格（PlanSpec）与循环类型
 
-> 类型：参考
+> 类型：规格
 > 状态：已实现
 > 适用版本：未发布
 > 相关：../reference/tasks-and-intervals.md、../reference/domain-functions.md、../how-to/manage-tasks.md
 
 ## 目标
 
-用一个 `PlanSpec` 契约统一「每日任务」「每 N 天」「轮换组」的创建与编辑。运行时继续使用区间扁平模型，不引入新的调度实体；今日页、任务表、统计、挂件都不需要知道轮换组存在。
+- `PlanSpec` 只保留「新建单个任务」的输入契约。
+- 「轮换组」不再存在。轮换能力收敛为类型树里的一种特殊类型：**循环类型（cycle type）**。
+- 循环类型自带一张按天排列的日程表，日程带生效版本，是任务当天是否出现的唯一调度来源；不再把轮换编译进任务区间，也不存在组元数据与区间的一致性校验。
 
-轮换组支持：
-
-- 一组动作按顺序分块轮换；
-- 每天做 1..N 个动作；
-- 创建后增删动作、改名、调整顺序、修改每天动作数；
-- 编辑从下一个周期生效，不改历史打卡。
-
-## 背景
-
-`everyDays` 已经能把「错开启用日 + 每 N 天」表达成轮换。今天做 A、明天做 B、后天做 C，等价于：
-
-| 任务 | 区间 `start` | `everyDays` |
-|---|---|---|
-| A | 2026-12-14 | 3 |
-| B | 2026-12-15 | 3 |
-| C | 2026-12-16 | 3 |
-
-每天做 2 个动作时，按顺序切块：A、B 同一天，C、D 第二天，E、F 第三天。换算成区间仍然是「每个动作每 3 天出现一次」，只是启用日从「每个动作差 1 天」变成「每块差 1 天」。
-
-所以把创建和编辑都抽成计划编译：
-
-```text
-PlanSpec --validatePlan--> 错误或通过
-PlanSpec --previewPlan--> 预览每天的动作
-PlanSpec --materializePlan--> 1..N 条任务输入 --createTask--> tasks
-
-RotationGroup --planRotationEdit--> 改写/截断/追加/新建的指令 --store--> 区间
-```
-
-轮换组只是一条元数据，供编译、徽标和重排使用；它不参与适用性判定。
-
-## 契约
+## 计划规格（PlanSpec）
 
 ```ts
 interface PlanBase {
   typeId: string;
-  /** 第一个出现日；轮换组以这天作为当前周期的第 1 天。 */
+  /** 任务启用日。 */
   anchor: string;
 }
 
@@ -54,18 +25,11 @@ interface SinglePlan extends PlanBase {
   name: string;
   /** 1 = 每天；N = 每 N 天。 */
   everyDays: number;
+  /** 截止日期；null = 一直有效。 */
   end: string | null;
 }
 
-interface RotationPlan extends PlanBase {
-  kind: "rotation";
-  /** 2–12 个动作名，按轮换顺序。 */
-  names: string[];
-  /** 每天做几个动作；1..names.length，缺省 1。 */
-  perDay: number;
-}
-
-type PlanSpec = SinglePlan | RotationPlan;
+type PlanSpec = SinglePlan;
 
 interface PlanTaskInput {
   name: string;
@@ -77,248 +41,159 @@ interface PlanTaskInput {
 
 type PlanError =
   | "empty-name"
-  | "duplicate-name"
-  | "too-few-members"
-  | "too-many-members"
   | "bad-anchor"
   | "missing-type"
   | "end-before-start";
 
-const MIN_ROTATION_MEMBERS = 2;
-const MAX_ROTATION_MEMBERS = 12;
-
-normalizePerDay(value: number, memberCount: number): number
 validatePlan(spec: PlanSpec): PlanError | null
-previewPlan(spec: PlanSpec, days: number): { date: string; label: string }[]
 materializePlan(spec: PlanSpec): PlanTaskInput[]
 ```
 
-### 校验
+- `materializePlan` 生成 1 条输入：`startDate = anchor`，`endDate` 原样，`everyDays` 走 `normalizeEveryDays`。
+- `typeId` 不能是循环类型；普通新建任务不进入循环。
 
-| 错误 | 触发条件 |
-|---|---|
-| `missing-type` | `typeId` 为空 |
-| `bad-anchor` | `anchor` 为空或不是 `YYYY-MM-DD` |
-| `empty-name` | 单个任务名称去空格后为空；轮换组任意一行动作名为空 |
-| `duplicate-name` | 轮换组动作名去空格后重复 |
-| `too-few-members` | 轮换组少于 2 个动作 |
-| `too-many-members` | 轮换组多于 12 个动作 |
-| `end-before-start` | 单个任务的截止日期早于启用日期 |
+## 循环类型
 
-- `everyDays` 不参与报错，落库前走 `normalizeEveryDays`（1–365）。
-- `perDay` 不参与报错，统一走 `normalizePerDay`：先取整，再夹到 `1..成员数`；坏值按 1。
-- `perDay > 成员数` 等价于所有动作每天出现。
-
-### materialize
-
-- `single`：生成 1 条输入，`startDate = anchor`，`endDate` 原样，`everyDays` 规范化。
-- `rotation`：
-  - `perDay = normalizePerDay(...)`
-  - `dayCount = ceil(成员数 / perDay)`
-  - 第 `i` 个动作 `startDate = anchor + floor(i / perDay)` 天，`everyDays = dayCount`，`endDate = null`
-- 名称统一 `trim`；输出顺序就是轮换顺序。
-
-示例：
+### 数据结构
 
 ```ts
-materializePlan({
-  kind: "rotation",
-  typeId: "fitness",
-  anchor: "2026-12-14",
-  names: ["深蹲", "卧推", "硬拉", "划船", "弯举", "下压"],
-  perDay: 2,
-});
-// [
-//   { name: "深蹲", startDate: "2026-12-14", everyDays: 3, endDate: null, typeId: "fitness" },
-//   { name: "卧推", startDate: "2026-12-14", everyDays: 3, endDate: null, typeId: "fitness" },
-//   { name: "硬拉", startDate: "2026-12-15", everyDays: 3, endDate: null, typeId: "fitness" },
-//   { name: "划船", startDate: "2026-12-15", everyDays: 3, endDate: null, typeId: "fitness" },
-//   { name: "弯举", startDate: "2026-12-16", everyDays: 3, endDate: null, typeId: "fitness" },
-//   { name: "下压", startDate: "2026-12-16", everyDays: 3, endDate: null, typeId: "fitness" },
-// ]
-```
+interface CycleScheduleVersion {
+  /** 本版本从哪天开始生效（含当天）。 */
+  effectiveFrom: string;
+  /** 按顺序排列的日安排；每个元素是当天的任务 id 列表；空数组 = 休息日。 */
+  days: string[][];
+}
 
-5 个动作、每天 2 个时，`dayCount = 3`，最后一块只有 1 个动作，合法。
-
-### preview
-
-- 从 `anchor` 起连续 `days` 天。
-- `single`：只返回命中 `everyDays` 的日期，`label` 是任务名。
-- `rotation`：每天按 `dayIndex % dayCount` 取块，块内动作名用 ` + ` 连接。
-- `days ≤ 0`、轮换组没有成员时返回空数组。
-
-示例，6 个动作、每天 2 个：
-
-```ts
-previewPlan(spec, 4)
-// [
-//   { date: "2026-12-14", label: "深蹲 + 卧推" },
-//   { date: "2026-12-15", label: "硬拉 + 划船" },
-//   { date: "2026-12-16", label: "弯举 + 下压" },
-//   { date: "2026-12-17", label: "深蹲 + 卧推" },
-// ]
-```
-
-## 运行时
-
-运行时不新增接口。轮换组被编译成错开的区间后：
-
-```ts
-applicableTasks(tasks, date) // 今日页、任务表、统计、挂件共用
-```
-
-- 每天命中一个块（1..perDay 个任务）。
-- 非周期日返回 `none`，格子禁用、不进分母。
-- `everyDays` 只决定今天是否要打卡，不参与生命周期判定。
-
-## RotationGroup
-
-轮换组的元数据存在 `settings` 表的 `rotationGroups` 键里，不建新表、不加迁移。
-
-```ts
-interface RotationGroup {
-  id: string;
-  /** 当前周期的第 1 天；重排后更新为新的周期起点。 */
+interface CycleSchedule {
+  /** 循环第 0 天的基准日；同一循环的所有版本共享，不随编辑改变。 */
   anchor: string;
-  /** 每天做几个动作；1..taskIds.length，缺省 1。 */
-  perDay: number;
-  /** 按轮换顺序排列的任务 id。 */
-  taskIds: string[];
-  createdAt: string;
-  updatedAt: string;
+  /** 按 effectiveFrom 升序排列且不重复；第一版 effectiveFrom = anchor。 */
+  versions: CycleScheduleVersion[];
+}
+
+interface TaskType {
+  // ...既有字段
+  /** 非空表示这是一个循环类型（叶子节点）。 */
+  cycle?: CycleSchedule | null;
 }
 ```
 
-- 旧数据没有 `perDay` 按 1 处理，`anchor` 就是当前周期起点，无需迁移。
-- `perDay` 超过成员数时按成员数处理。
+- 循环类型在 `task_types` 表新增可空列 `cycle_schedule`（JSON）；旧数据为 `NULL`，按普通类型处理。
+- 循环类型必须是叶子：不能创建子类型，也不能把任何类型挂到它下面。
+- 循环类型下的直属任务由编辑器/移动规则维护，任务当前 `typeId` 指向它。
 
-### 一致性
+### 约束
 
-读取时校验，全部满足才算有效组：
+- `anchor` 是合法 `YYYY-MM-DD`。
+- 日程 1–14 天；每天允许为空（休息日），但整个日程至少包含 1 个任务 id。
+- 同一天内任务 id 不重复；同一任务允许出现在多个天（例如深蹲每天做）。
+- 整个日程最多 30 个不同任务 id。
+- 版本 `effectiveFrom` 合法、升序、不重复；第一版 `effectiveFrom = anchor`。
+- 读取时做结构校验，坏版本/坏日程按无效处理；不存在「需修复」状态。
 
-1. 成员 2–12 个，id 不重复，任务都存在。
-2. `perDay = normalizePerDay(perDay, 成员数)`，`dayCount = ceil(成员数 / perDay)`。
-3. 第 `i` 个成员都有一段开放区间（`end = null`），`start = anchor + floor(i / perDay)`、`everyDays = dayCount`。
-4. `anchor` 就是当前周期的基准日，不再允许「anchor + k×周期」的偏移。
+### 适用性
 
-不满足时视为组已失效：任务管理显示「轮换组（需修复）」，不再显示执行顺序；任务本身仍按自己的区间运行，打卡与历史不变。
+读取时由所有循环类型的日程构建 `CycleIndex`，统一判定（普通任务路径不变）：
 
-### 徽标
+1. 对日期 `d`，为每个循环类型找到 `effectiveFrom <= d` 的最新版本；没有版本则跳过。
+2. 若某版本的 `days` 含任务 `t`（任意一天），则 `t` 在 `d` 受该循环控制：
+   - 取该版本生效期间内的循环日：`dayIndex = mod(diffDays(d, anchor), days.length)`；
+   - 仅当 `days[dayIndex]` 包含 `t`，且 `t` 至少有一段区间覆盖 `d`（只看 `start ≤ d ≤ end`，忽略 `everyDays`）时适用；否则不适用。
+   - 受循环控制的任务在「轮到但不在启用区间」时同样不适用。
+3. 某个任务在日期 `d` 没有被任何循环版本包含时，按普通任务处理：走原有的 `isApplicable(intervals, d)`。
 
-任务管理每行按 membership 显示：
+- 一个任务同一日期最多受一个循环控制；移动任务时通过「明天生效」的版本切换保证历史不重叠。
+- 今日页、任务表、统计、自动结算、托盘进度、挂件全部使用同一判定入口（传入同一份循环索引）。
+- 查询历史日期时使用当时生效的旧版本；编辑不会追溯改写历史统计与打卡。
 
-| 情况 | 徽标 |
-|---|---|
-| 有效组 | `轮换 i/n` + `perDay > 1` 时 `每天 N 个` |
-| 在失效组里 | `轮换组（需修复）` |
-| 不在组里且 `everyDays > 1` | `每 N 天` |
-| 其余 | 无 |
+### 创建
 
-轮换徽标优先，避免同一个任务同时显示「每 3 天」和「轮换 1/6」。徽标可点击，打开「编辑轮换组」。
+1. 任务管理右上角「＋ 循环类型」打开循环编辑器。
+2. 填类型名称、上级类型（普通类型或顶层）、开始日期（默认今天）。
+3. 编辑按天卡片：每天可放 0..N 个动作；动作可以新建名字，也可以选择已有普通任务；可增加/删除/上下移动天。
+4. 至少 1 个任务；动作名去空格后不能为空、不能重复；同一天不能重复选同一任务。
+5. 保存后：
+   - 新建一个叶子类型，`cycle = { anchor: anchor, versions: [{ effectiveFrom: anchor, days }] }`；
+   - 新动作各建一个任务：`typeId = 新类型`、`startDate = anchor`、`endDate = null`、`everyDays = 1`；
+   - 选中的已有普通任务移入新类型（归属变更，区间/名称/打卡不动）。
+6. 名称在同级类型下唯一、非空，沿用类型规则。
 
-## 编辑与重排
+### 编辑
 
-### 生效日
+- 在循环类型组头菜单点「编辑循环」（或组头上的循环标记）打开同一个按天编辑器，初始值取最新版本的真实日安排（过滤已不存在的任务 id）。
+- 保存时生成新版本，`effectiveFrom = today + 1`（明天起生效）：
+  - 若已有同 `effectiveFrom` 的版本则原地替换，否则追加；
+  - `anchor` 保持不变；预览按 `anchor` 计算每天实际是第几天；
+  - 历史日期与今天继续用旧版本；不修改任何任务区间、不改历史打卡。
+- 动作变更：
+  - 新动作：新建任务，`typeId = 循环类型`、`startDate = effectiveFrom`、`everyDays = 1`；
+  - 新加入的已有任务：归属改到循环类型，区间不变，下一版本包含其 id；
+  - 从日程中移除的已有任务：归属移到该循环类型的上级普通类型；没有上级时回退到 `voluntary`（若不存在取第一个普通类型）；区间不变，成为普通任务；
+  - 全部天都为空 → 校验失败，不允许保存。
+- 只改某一天的动作不会改变其他成员在明天之后的轮次（`anchor` 固定）。
+- 写入不是事务：新任务先创建，再写循环版本，再移动任务归属；失败时弹窗显示错误并允许重试。
 
-- 组还没开始（`today < anchor`）→ `effective = anchor`。
-- 已开始 → `effective = anchor + (floor(diffDays(today, anchor) / dayCount) + 1) × dayCount`。
-- 即：当前周期按旧计划跑完，从下一个周期起点生效。
+### 移动任务
 
-### 纯函数
+- 普通任务通过类型选择器/移入弹窗**不能**直接进入循环类型；加入循环必须走循环编辑器（明确哪一天）。
+- 从循环类型移出任务（「移出任务」弹窗或循环编辑器移除）时，同时为原循环类型追加 `effectiveFrom = today + 1` 的新版本，从所有天中删除这些任务 id；若新版本所有天都为空，则 `cycle` 清空，该类型退化为普通空类型。
+- 移出后任务的历史日期仍受旧版本控制（旧版本仍含其 id）；明天起按自己的区间运行。
 
-```ts
-interface RotationEditMember {
-  taskId: string | null; // null = 新动作
-  name: string;
-}
+### 删除任务
 
-planRotationEdit({
-  group, tasks, members, perDay, today,
-}): {
-  effective: string;
-  perDay: number;
-  dayCount: number;
-  kept: Array<{
-    taskId: string | null;
-    name: string;
-    start: string;
-    rewriteIntervalId: string | null;
-    closeOpen: boolean;
-    discardIntervalIds: string[];
-    create: boolean;
-  }>;
-  removed: Array<{
-    taskId: string;
-    closeOpen: boolean;
-    discardIntervalIds: string[];
-  }>;
-}
-```
+- 删除循环类型下的任务：先正常删除任务及其区间、名称历史、打卡；如果它出现在某个循环类型的最新版本中，尝试为该类型追加明天起生效的版本，把所有天里的该 id 去掉；新版本全空时清空该类型的 `cycle`。
+- 该日程写入失败只记日志，不阻断删除；运行时会忽略不存在任务 id，编辑器打开时也会过滤掉。
+- 不再有自动重排其他天、解散组、孤儿清理或删除确认里的特殊文案；删除确认统一为普通提示。
 
-### 执行顺序
+### 停用 / 重新启用
 
-1. 移除的成员：先删除未来区间，再把已开始的开放区间截到 `effective - 1`。
-2. 保留的成员：
-   - 生效日及以后、还没开始的区间 → 原地改写 `start / everyDays`；
-   - 已进入当前周期的开放区间 → 截到 `effective - 1`，再追加新段；
-   - 没有开放区间（曾停用）→ 追加新段，等于重新启用；
-   - 名称变化 → 只修正当前名字。
-3. 新成员：从 `effective + floor(i / perDay)` 建任务，类型沿用组内第一个任务的类型。
-4. 更新组：`anchor = effective`、`perDay`、`taskIds` 按新顺序。
+- 停用/重新启用只操作任务区间；轮次不变。轮到某任务但不在启用区间时，当天它不出现；重新启用后按原循环节奏回来。
 
-### 未来组
+### 删除类型
 
-组还没开始时，所有开放区间都在未来：保留成员原地改写，移除成员直接删区间，不会产生 `end < start` 的非法段。
+沿用普通类型规则：有直属任务或子类型时拒绝删除；空类型直接删除（其 `cycle_schedule` 一并删除）。
 
-### 删除成员任务
+## 从 v0.1.28 迁移
 
-在任务管理里删除一个轮换组成员时：
+- 读取应用数据时若 `settings.rotationGroups` 存在：
+  - 按 v0.1.28 一致性规则判定有效组（成员都存在、2–12 个、id 不重复、每个成员有符合 `start = anchor + floor(i / perDay)`、`everyDays = ceil(n / perDay)` 的开放区间）。
+  - 每个有效组创建一个叶子循环类型：
+    - `id = legacy-cycle-<group.id>`（幂等）；
+    - 名称为 `循环` / `Cycle`（按语言），同级重名时追加序号；
+    - 上级类型取第一个成员的当前类型（不存在则顶层）；
+    - `cycle = { anchor: group.anchor, versions: [{ effectiveFrom: group.anchor, days: 按顺序每 perDay 个成员切一块 }] }`；
+    - 成员任务 `typeId` 改到新类型，成员所有区间的 `everyDays` 归一为 `1`（过去/未来适用日完全由旧组的 `anchor + 切块` 还原，打卡与区间起止不变）。
+  - 无效组只丢弃元数据，任务保持各自类型与区间。
+  - 迁移完成后删除 `settings.rotationGroups` 键；中途失败下次启动可重试（类型 id 固定，已存在的直接复用）。
+- 导出/导入：`TaskType` 带可选 `cycle`，随 `taskTypes` 一起导入导出；旧 JSON 无 `cycle` 视为 `null`；旧 JSON 的 `settings.rotationGroups` 忽略。
 
-1. 先正常删除任务（区间、名称段、打卡一并删除）。
-2. 找包含它的轮换组，按删除后**仍存在的成员**判断：
-   - ≥ 2 个：用剩余成员从下一个周期起点自动重排；顺序保持，`perDay` 超过人数时夹到人数。
-   - < 2 个：删除整条组；最后剩下的任务变独立任务，**保留自己的区间**。
-3. 当前周期里被删动作原本要出现的日子会空出来，不会临时补位。
-4. 组写入失败只记录日志，不让删除弹窗误报；启动清理会兜底。
+## 界面
 
-## 孤儿组清理
-
-启动、打开任务管理、导入后都会跑一次 `pruneRotationGroups`：
-
-- 现存成员 ≥ 2 → 保留（部分成员缺失但仍有 2 个的组保留，显示「需修复」）；
-- 现存成员 < 2 → 删除整条组；
-- 只在过滤结果变化时写 `settings`；
-- 清理是全量兜底：删除任务时的组写入失败、导入外部数据、历史遗留都能自愈。
-
-## 边界
-
-- 首个动作日期允许选过去：昨天已经练了 A，今天可以从 B 开始。过去日期按现有规则投影，可能出现漏做。
-- 重排可能让「旧周期最后一天的动作」变成「新周期第一天」，出现一次连做；这是按用户顺序执行的代价，不做额外插休息日。
-- 手动编辑成员的启用日期 / 间隔、停用成员、删除成员，都会让组失效；可在「编辑轮换组」里保存修复。
-- 删除成员后，当前周期被删动作的日子会空出来；下一个周期才按剩余成员重排。
-- 解散组时，最后剩下的任务保留原区间，不会自动改成每天。
-- 创建和重排都不是事务：任务先落库，组信息后写。组写入失败时任务保留但组失效，弹窗显示错误。
-- 删除任务后的组清理同样不是事务：任务删除成功后组写入失败，只记录日志，启动清理会删除「不足 2 个成员」的组。
-- 导入旧 JSON（没有 `rotationGroups` / `perDay`）按空数组 / 1 处理；导入后跑一次孤儿清理。
-- 组信息随 settings 一起导出 / 导入，不升 JSON 版本。
+- 任务管理右上角按钮：`＋ 新增任务`、`＋ 循环类型`、`＋ 新增类型`。
+- 循环类型组头显示 `循环 · N 天` 标记；点击标记或菜单「编辑循环」打开编辑器。
+- 循环类型组头菜单：编辑类型（名称/上级/颜色）、编辑循环、移出任务…、删除；不提供「新建子类型」「移入已有任务」。
+- 循环类型下任务行不再显示 `每 N 天`、`轮换 i/n`、`每天 N 个`、`需修复` 徽标。
+- 任务新建/编辑的类型选择器、移入弹窗的目标类型选择器都不列出循环类型；循环类型任务编辑弹窗显示固定类型说明并隐藏间隔天数输入（节奏由循环决定）。
+- 循环编辑器从明天起生效时显示「明天 MM/dd 起生效」，预览接下来 7 天（含休息日）。
+- 今日页/挂件/任务表/统计无需新增控件；循环任务只在该出现的日子出现。
 
 ## 验收
 
 | # | 操作 | 预期 |
 |---|---|---|
-| 1 | 锚点 `2026-12-14`，6 个动作，每天 2 个 | 12-14 A+B，12-15 C+D，12-16 E+F；每行「轮换 i/6」+「每天 2 个」 |
-| 2 | 今日 `2026-12-14` | 今日页同时出现 A、B；12-15 只有 C、D |
-| 3 | 任务表查看 12-15 | C、D 可点，其余成员格子禁用 |
-| 4 | 统计近 30 天 | 每个动作独立记录，分母只算各自周期日 |
-| 5 | 名称留空 / 只有 1 个动作 / 重名 | 创建或保存按钮禁用，并提示对应错误 |
-| 6 | 12-15 打开编辑，改成每天 3 个 | 提示 12-17 起生效；12-15 仍是 C+D |
-| 7 | 12-15 调顺序并新增一个动作 | 12-17 起按新顺序；当前周期到 12-16 不变 |
-| 8 | 删除一个成员 | 该任务与打卡删除；剩余 ≥ 2 个时从 12-17 起按剩余成员重排 |
-| 9 | 组还没开始时编辑并移除成员 | 直接改写/删除未来区间，不留空段 |
-| 10 | 2 人组删 1 个 | 组解散；剩余任务独立，保留原区间 |
-| 11 | 逐删到只剩 0 个 | settings 里不再有该组 |
-| 12 | 已有全删空的孤儿组 | 启动或打开任务管理后自动消失 |
-| 13 | 手动改过成员启用日后再打开编辑 | 提示组已不一致，保存后从新周期修复 |
-| 14 | 5 个动作、每天 2 个 | A+B / C+D / E，合法 |
-| 15 | 导出后导入到空库 | 任务、组信息与 `perDay` 都在，徽标恢复 |
-| 16 | 只填普通任务（`kind: single`） | 与旧「新建任务」完全一致，不写组信息 |
+| 1 | 新建循环类型「健身」，Day 1 深蹲/卧推，Day 2 休息，Day 3 硬拉，开始今天 | 生成 3 个任务，类型为叶子循环类型，日程 3 天含 1 个休息日 |
+| 2 | 今日 12-15（Day 1） | 今日页只出现深蹲、卧推；任务表只有这两行当天可点；统计按各自适用日计算 |
+| 3 | 12-16（Day 2） | 三个任务当天都不出现；组头仍显示循环标记 |
+| 4 | 12-17（Day 3） | 只出现硬拉 |
+| 5 | 同一已有任务加入 Day 1 与 Day 3 | 两天都适用；其他天不适用；仍是同一个任务 |
+| 6 | 12-15 编辑：把 Day 1 改成深蹲/划船，新增新动作「肩推」放 Day 3 | 从 12-16 起用新版本；12-15 及以前适用日不变；深蹲节奏不漂移 |
+| 7 | 再次在 12-15 保存编辑 | 替换 `effectiveFrom = 12-16` 的版本，不产生重复版本 |
+| 8 | 从日程移除「卧推」 | 卧推回到上级普通类型，按自己的区间运行；12-16 起循环不再排它；历史仍按旧版本统计 |
+| 9 | 移出循环类型任务 | 原循环类型明天起不再包含它；若移出后日程全空，类型退化为普通空类型 |
+| 10 | 删除循环成员任务 | 删除确认是普通文案；任务删除成功；最新日程明天起去掉该 id；其他天/其他任务不重排 |
+| 11 | 停用循环成员 | 轮到的日子不出现；循环与其他成员不变；重新启用后按原节奏回来 |
+| 12 | 把普通类型或任务拖到循环类型下 | 被拒绝（循环类型必须是叶子，普通任务只能通过循环编辑器加入） |
+| 13 | 升级 v0.1.28 数据：3 个动作 perDay=1 anchor=12-14 | 生成循环类型，3 天日程；12-14/15/16 的适用任务与旧版一致，历史打卡不变 |
+| 14 | 升级含失效轮换组的数据 | 丢弃该组元数据，成员任务保持原类型与区间 |
+| 15 | 导出后导入到空库 | 循环类型及日程版本恢复，适用日一致 |
+| 16 | 删除空循环类型 | 允许删除；有其他任务时拒绝 |

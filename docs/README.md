@@ -19,7 +19,7 @@
 ### 做：完成一个具体任务
 
 - [日常使用](how-to/daily-use.md) —— 今日页与挂件。
-- [管理任务](how-to/manage-tasks.md) —— 新建、创建轮换组、停用、启用、每 N 天。
+- [管理任务](how-to/manage-tasks.md) —— 新建、创建循环类型、停用、启用、每 N 天。
 - [管理任务类型](how-to/manage-types.md) —— 新建、嵌套、排序、删除类型。
 - [管理待办](how-to/manage-todos.md) —— 增删改期。
 - [使用任务表](how-to/use-the-grid.md) —— 筛选、缩放、编辑、横滚。
@@ -35,7 +35,7 @@
 
 - [打卡规则](reference/checkins.md)
 - [任务与区间](reference/tasks-and-intervals.md) —— 任务、区间、名称段、轮换组。
-- [计划规格](specs/plan-spec.md) —— PlanSpec 契约与轮换组规则。
+- [计划规格](specs/plan-spec.md) —— PlanSpec 契约与循环类型规则。
 - [待办](reference/todos.md)
 - [设置项](reference/settings.md)
 - [数据模型](reference/data-model.md)
