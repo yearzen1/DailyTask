@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DailyTask · UI/UX Diff Review</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <header class="site-header">
+      <div class="site-header__inner">
+        <div class="brand">
+          <span class="brand__dot" aria-hidden="true"></span>
+          <span>DailyTask</span>
+          <span class="brand__sub">UI/UX Diff</span>
+        </div>
+        <nav class="site-nav" aria-label="页面目录">
+          <ul>
+            <li><a href="#overview">概览</a></li>
+            <li><a href="#manage">任务管理</a></li>
+            <li><a href="#cycle-editor">循环编辑器</a></li>
+            <li><a href="#todos">待办</a></li>
+            <li><a href="#today">今日</a></li>
+            <li><a href="#global">设置与全局</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <section id="overview" class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">UI / UX DIFF REVIEW · 2026-12-15</p>
+        <h1 id="page-title">界面减负：改前与改后</h1>
+        <p class="hero__lead">
+          只呈现视觉与交互层的变化。两版截图使用同一组演示数据，功能入口没有删减，只是把层级、重复项和视觉噪声收回到更清楚的位置。
+        </p>
+        <div class="hero__meta">
+          <span class="meta-pill">分支 <code>ui-simplify</code></span>
+          <span class="meta-pill"><code>1550aa3</code> → <code>d813a13</code></span>
+          <span class="meta-pill">只含 UI / UX diff</span>
+          <span class="meta-pill meta-pill--accent">608 项测试通过</span>
+        </div>
+
+        <ul class="stats" aria-label="变化摘要">
+          <li class="stat">
+            <p class="stat__value">3 <span class="stat__arrow">→</span> 2</p>
+            <p class="stat__label">任务管理顶部操作</p>
+            <p class="stat__note">一个主按钮，一个次按钮菜单</p>
+          </li>
+          <li class="stat">
+            <p class="stat__value">3 <span class="stat__arrow">→</span> 1</p>
+            <p class="stat__label">循环类型组头入口</p>
+            <p class="stat__note">摘要与菜单保留，去掉重复按钮</p>
+          </li>
+          <li class="stat">
+            <p class="stat__value">5 <span class="stat__arrow">→</span> 1</p>
+            <p class="stat__label">待办卡片数量</p>
+            <p class="stat__note">多个分组收进同一张卡片</p>
+          </li>
+          <li class="stat">
+            <p class="stat__value">11 <span class="stat__arrow">→</span> 12</p>
+            <p class="stat__label">主窗口最小操作字号（px）</p>
+            <p class="stat__note">12px 以下只留给图形符号</p>
+          </li>
+        </ul>
+
+        <div class="legend" aria-label="Diff 标签说明">
+          <span class="legend__item"><span class="tag tag--remove">移除</span> 去掉重复入口或装饰</span>
+          <span class="legend__item"><span class="tag tag--simplify">精简</span> 合并、降噪、弱化</span>
+          <span class="legend__item"><span class="tag tag--unify">统一</span> 收敛到同一套规则</span>
+        </div>
+      </section>
+
+      <section id="manage" class="diff-section" aria-labelledby="manage-title">
+        <div class="section-head">
+          <p class="section-index">01 · 任务管理</p>
+          <h2 id="manage-title">把主次操作分开，让循环类型不再抢视线</h2>
+          <p class="section-lead">
+            改动前，顶部三个胶囊按钮几乎等重；循环类型组头同时有绿色摘要胶囊、循环天数徽标和独立编辑按钮。改动后，只保留一个主操作，循环摘要回到弱化文本，编辑入口仍然保留。
+          </p>
+        </div>
+
+        <ul class="diff-notes">
+          <li>
+            <span class="tag tag--simplify">精简</span>
+            <strong>顶部操作 3 → 2</strong>
+            <p>实心绿「＋ 新增任务」保持唯一主按钮；「＋ 新建类型 ▾」作为次按钮，普通类型与循环类型收进菜单。</p>
+          </li>
+          <li>
+            <span class="tag tag--remove">移除</span>
+            <strong>循环组头去掉重复项</strong>
+            <p>去掉「循环 · 7 天」嵌套徽标与独立「编辑循环」按钮；轮次摘要仍可点击，⋯ 菜单里也保留编辑循环。</p>
+          </li>
+          <li>
+            <span class="tag tag--unify">统一</span>
+            <strong>按钮高度与绿色统一</strong>
+            <p>主按钮统一为高对比绿色、8px 级高度与 12px 文字；不再混用胶囊/描边/透明底三种相近权重。</p>
+          </li>
+        </ul>
+
+        <figure class="compare">
+          <div class="shot shot--before">
+            <div class="shot__head">
+              <span class="shot__label">改前 BEFORE</span>
+              <span>1550aa3</span>
+            </div>
+            <a class="shot__link" href="./assets/before-manage.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/before-manage.png"
+                alt="改前任务管理页：右上角三个胶囊按钮，循环组头有绿色摘要胶囊、循环天数徽标与编辑循环按钮"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <div class="shot shot--after">
+            <div class="shot__head">
+              <span class="shot__label">改后 AFTER</span>
+              <span>ui-simplify</span>
+            </div>
+            <a class="shot__link" href="./assets/after-manage.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/after-manage.png"
+                alt="改后任务管理页：右上角为主按钮新增任务与次按钮新建类型，循环组头只保留弱化的轮次摘要"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <figcaption>点击任意截图可在新标签页查看原始尺寸。两版使用同一组类型、任务与打卡数据。</figcaption>
+        </figure>
+
+        <div class="detail-stack">
+          <figure class="detail">
+            <p class="detail__title">细节 · 顶部操作 <span>三个同权重入口 → 1 主 + 1 次菜单</span></p>
+            <div class="compare compare--detail">
+              <div class="shot shot--before">
+                <div class="shot__head"><span class="shot__label">改前</span><span>3 个胶囊按钮</span></div>
+                <img
+                  src="./assets/detail-manage-header-before.png"
+                  alt="改前顶部三个胶囊按钮：新增任务、循环类型、新增类型"
+                  width="335"
+                  height="55"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="shot shot--after">
+                <div class="shot__head"><span class="shot__label">改后</span><span>主按钮 + 次按钮</span></div>
+                <img
+                  src="./assets/detail-manage-header-after.png"
+                  alt="改后顶部两个按钮：实心绿色的新增任务与描边的新建类型下拉按钮"
+                  width="335"
+                  height="55"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </figure>
+
+          <figure class="detail">
+            <p class="detail__title">细节 · 循环类型组头 <span>绿色胶囊 + 徽标 + 编辑文字 → 一行弱化摘要</span></p>
+            <div class="compare compare--detail">
+              <div class="shot shot--before">
+                <div class="shot__head"><span class="shot__label">改前</span><span>摘要 + 循环·7天 + 编辑循环</span></div>
+                <img
+                  src="./assets/detail-manage-cycle-before.png"
+                  alt="改前循环类型组头：绿色摘要胶囊后带循环7天徽标和编辑循环文字按钮"
+                  width="530"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="shot shot--after">
+                <div class="shot__head"><span class="shot__label">改后</span><span>只保留可点击摘要</span></div>
+                <img
+                  src="./assets/detail-manage-cycle-after.png"
+                  alt="改后循环类型组头：只显示弱化的第2/7天摘要文本"
+                  width="530"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <figure class="mini-figure">
+          <div class="shot shot--after">
+            <div class="shot__head"><span class="shot__label">改后 · 新建类型菜单</span></div>
+            <img
+              src="./assets/detail-menu-after.png"
+              alt="改后点击新建类型展开菜单，包含普通类型与循环类型两个选项"
+              width="300"
+              height="120"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <figcaption>
+            <strong>UX：功能没少，选择更集中</strong>
+            两个创建入口仍然独立可达，但不再同时占据标题栏；菜单宽度收在按钮下方，选项文案直接对应「普通 / 循环」两种类型。
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="cycle-editor" class="diff-section" aria-labelledby="cycle-editor-title">
+        <div class="section-head">
+          <p class="section-index">02 · 循环类型编辑器</p>
+          <h2 id="cycle-editor-title">去掉装饰层，让按天编排本身成为焦点</h2>
+          <p class="section-lead">
+            编辑器的信息结构没变，但视觉上原来有圆形图标、主色胶囊、绿色提示条、重复序号圆点、嵌套彩色块。改动后改为中性表面与更少的强调色，只在保存和悬停反馈上使用绿色。
+          </p>
+        </div>
+
+        <ul class="diff-notes">
+          <li>
+            <span class="tag tag--remove">移除</span>
+            <strong>标题装饰与类型胶囊</strong>
+            <p>去掉标题前的圆形绿色图标和类型名胶囊。标题、说明与次级类型名直接排版，层级更安静。</p>
+          </li>
+          <li>
+            <span class="tag tag--simplify">精简</span>
+            <strong>生效提示与添加面板降噪</strong>
+            <p>生效日期提示条从绿色描边浅底改为中性浅底；每天卡片里的「添加任务」从绿色虚线改为中性虚线，悬停才变绿。</p>
+          </li>
+          <li>
+            <span class="tag tag--remove">移除</span>
+            <strong>重复的序号与项目圆点</strong>
+            <p>天卡片标题里的「第 N 天」已经带序号，旁边不再重复画圆圈；任务行也去掉装饰圆点，只留名称与移除按钮。</p>
+          </li>
+        </ul>
+
+        <figure class="compare">
+          <div class="shot shot--before">
+            <div class="shot__head">
+              <span class="shot__label">改前 BEFORE</span>
+              <span>1550aa3</span>
+            </div>
+            <a class="shot__link" href="./assets/before-cycle-editor.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/before-cycle-editor.png"
+                alt="改前循环编辑器：标题前有圆形图标，生效提示是绿色浅底条，每天卡片带序号圆圈与绿色添加按钮"
+                width="1100"
+                height="820"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <div class="shot shot--after">
+            <div class="shot__head">
+              <span class="shot__label">改后 AFTER</span>
+              <span>ui-simplify</span>
+            </div>
+            <a class="shot__link" href="./assets/after-cycle-editor.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/after-cycle-editor.png"
+                alt="改后循环编辑器：标题只保留文字，生效提示为中性浅底，每天卡片与任务行更干净"
+                width="1100"
+                height="820"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <figcaption>弹窗尺寸与底部固定操作栏保持不变；只收掉装饰性色块与重复元素。</figcaption>
+        </figure>
+
+        <div class="detail-stack">
+          <figure class="detail">
+            <p class="detail__title">细节 · 头部、生效提示与第一张天卡片 <span>1:1 放大对照</span></p>
+            <div class="compare compare--detail">
+              <div class="shot shot--before">
+                <div class="shot__head"><span class="shot__label">改前</span><span>图标 + 胶囊 + 绿色提示条</span></div>
+                <img
+                  src="./assets/detail-cycle-editor-before.png"
+                  alt="改前循环编辑器头部细节：圆形图标、类型胶囊、绿色生效提示条与带序号和圆点的第一张天卡片"
+                  width="518"
+                  height="250"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="shot shot--after">
+                <div class="shot__head"><span class="shot__label">改后</span><span>纯标题 + 中性提示与卡片</span></div>
+                <img
+                  src="./assets/detail-cycle-editor-after.png"
+                  alt="改后循环编辑器头部细节：标题与说明、弱化类型名、中性生效提示和更干净的第一张天卡片"
+                  width="518"
+                  height="250"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section id="todos" class="diff-section" aria-labelledby="todos-title">
+        <div class="section-head">
+          <p class="section-index">03 · 待办</p>
+          <h2 id="todos-title">多个分组收进同一张卡片，减少盒子堆叠</h2>
+          <p class="section-lead">
+            原来「逾期 / 今天 / 本周 / 以后」各是一张带边框和阴影的卡片，再加上独立输入卡和底部已完成折叠行，纵向出现一串同质盒子。改动后所有分组进入同一张卡片，分组之间用细分隔线区分。
+          </p>
+        </div>
+
+        <ul class="diff-notes">
+          <li>
+            <span class="tag tag--simplify">精简</span>
+            <strong>分组卡片 5 → 1</strong>
+            <p>逾期、今天、本周、以后、已完成全部收在同一张列表卡片内，保留原有顺序与分组标题。</p>
+          </li>
+          <li>
+            <span class="tag tag--simplify">精简</span>
+            <strong>减少纵向阴影与圆角边界</strong>
+            <p>视线从标题扫到任务时不再反复跨过卡片空隙；颜色条与数量仍保留，但标题文字使用更弱的第三级颜色。</p>
+          </li>
+          <li>
+            <span class="tag tag--unify">统一</span>
+            <strong>新增按钮与输入字号</strong>
+            <p>新增按钮从浅绿小按钮统一为高对比绿色，高度与主操作一致；日期和操作文字统一到 12px 档。</p>
+          </li>
+        </ul>
+
+        <figure class="compare">
+          <div class="shot shot--before">
+            <div class="shot__head">
+              <span class="shot__label">改前 BEFORE</span>
+              <span>1550aa3</span>
+            </div>
+            <a class="shot__link" href="./assets/before-todos.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/before-todos.png"
+                alt="改前待办页：逾期、今天、本周、以后各占一张带阴影的卡片"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <div class="shot shot--after">
+            <div class="shot__head">
+              <span class="shot__label">改后 AFTER</span>
+              <span>ui-simplify</span>
+            </div>
+            <a class="shot__link" href="./assets/after-todos.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/after-todos.png"
+                alt="改后待办页：所有待办分组收在同一张卡片内，分组之间用细分隔线区分"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <figcaption>分组仍按逾期 → 今天 → 本周 → 以后 → 已完成排列，交互与确认逻辑不变。</figcaption>
+        </figure>
+      </section>
+
+      <section id="today" class="diff-section" aria-labelledby="today-title">
+        <div class="section-head">
+          <p class="section-index">04 · 今日</p>
+          <h2 id="today-title">循环提示保留上下文，但从「徽章」降为「注释」</h2>
+          <p class="section-lead">
+            今日页主体是任务勾选。循环天数已经能通过分组名称和当天任务理解，不需要再占用一个绿色描边胶囊；改为弱化文字后，它仍然提示第几天，却不与完成按钮、截止 chip 抢注意力。
+          </p>
+        </div>
+
+        <ul class="diff-notes">
+          <li>
+            <span class="tag tag--remove">移除</span>
+            <strong>绿色边框与浅绿底</strong>
+            <p>循环天数不再包在胶囊里，去掉描边、底色与主色文字，只保留 `↻ 第 2/7 天` 的弱化文本。</p>
+          </li>
+          <li>
+            <span class="tag tag--simplify">精简</span>
+            <strong>降低组头视觉重量</strong>
+            <p>组头仍保留类型色条、折叠箭头与完成计数；循环提示退到注释层级，不改变分组结构。</p>
+          </li>
+        </ul>
+
+        <figure class="compare">
+          <div class="shot shot--before">
+            <div class="shot__head">
+              <span class="shot__label">改前 BEFORE</span>
+              <span>1550aa3</span>
+            </div>
+            <a class="shot__link" href="./assets/before-today.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/before-today.png"
+                alt="改前今日页：健身分组标题后带绿色胶囊徽标第2/7天"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <div class="shot shot--after">
+            <div class="shot__head">
+              <span class="shot__label">改后 AFTER</span>
+              <span>ui-simplify</span>
+            </div>
+            <a class="shot__link" href="./assets/after-today.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/after-today.png"
+                alt="改后今日页：健身分组标题后的循环天数变成弱化文字"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <figcaption>任务行、进度卡与到期待办区的结构保持不变。</figcaption>
+        </figure>
+
+        <div class="detail-stack">
+          <figure class="detail">
+            <p class="detail__title">细节 · 循环组头 <span>胶囊徽标 → 弱化文字</span></p>
+            <div class="compare compare--detail">
+              <div class="shot shot--before">
+                <div class="shot__head"><span class="shot__label">改前</span><span>绿色描边 + 浅绿底 + 粗体</span></div>
+                <img
+                  src="./assets/detail-today-cycle-before.png"
+                  alt="改前今日页健身组头：绿色胶囊徽标显示第2/7天"
+                  width="500"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="shot shot--after">
+                <div class="shot__head"><span class="shot__label">改后</span><span>中性文字，保留上下文</span></div>
+                <img
+                  src="./assets/detail-today-cycle-after.png"
+                  alt="改后今日页健身组头：循环天数显示为弱化文字"
+                  width="500"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section id="global" class="diff-section" aria-labelledby="global-title">
+        <div class="section-head">
+          <p class="section-index">05 · 设置与全局视觉语言</p>
+          <h2 id="global-title">收掉装饰性识别物，把颜色和字号收敛成规则</h2>
+          <p class="section-lead">
+            设置页每张卡片头部原来都有 24px 图标底；主窗口里还混用 10 / 11px 操作文字与两套主按钮绿色。改动后卡片只保留标题，操作字号统一到 12px 起，主按钮统一为高对比绿色。侧栏保留原来的浅绿选中态与左侧竖条，不列入本次改动。
+          </p>
+        </div>
+
+        <ul class="diff-notes">
+          <li>
+            <span class="tag tag--remove">移除</span>
+            <strong>设置卡片头图标底</strong>
+            <p>去掉 5 个卡片头的方形图标底，标题回到 14px 深色文字；分组仍靠留白与分隔线识别。</p>
+          </li>
+          <li>
+            <span class="tag tag--unify">统一</span>
+            <strong>字号与按钮色板</strong>
+            <p>主窗口操作文字从 10 / 11px 统一到 12px 起；主按钮统一使用 `--color-green-solid` 与高对比前景色。</p>
+          </li>
+          <li>
+            <span class="tag tag--simplify">保留</span>
+            <strong>侧栏原有选中态</strong>
+            <p>浅绿底 + 3px 左竖条 + 绿色文字维持原样，当前页定位感优先于进一步减少颜色。</p>
+          </li>
+        </ul>
+
+        <figure class="compare">
+          <div class="shot shot--before">
+            <div class="shot__head">
+              <span class="shot__label">改前 BEFORE</span>
+              <span>1550aa3</span>
+            </div>
+            <a class="shot__link" href="./assets/before-settings.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/before-settings.png"
+                alt="改前设置页：每个卡片标题左侧都有方形图标底，侧栏选中项带绿色竖条与浅绿底"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <div class="shot shot--after">
+            <div class="shot__head">
+              <span class="shot__label">改后 AFTER</span>
+              <span>ui-simplify</span>
+            </div>
+            <a class="shot__link" href="./assets/after-settings.png" target="_blank" rel="noopener">
+              <img
+                src="./assets/after-settings.png"
+                alt="改后设置页：卡片头只有文字标题，侧栏选中项使用中性灰底与深色粗体"
+                width="1100"
+                height="760"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+          </div>
+          <figcaption>设置项含义、存储位置和即时保存行为均未改动。</figcaption>
+        </figure>
+
+        <div class="detail-stack">
+          <figure class="detail">
+            <p class="detail__title">细节 · 设置卡片头 <span>图标底装饰 → 纯文字标题</span></p>
+            <div class="compare compare--detail">
+              <div class="shot shot--before">
+                <div class="shot__head"><span class="shot__label">改前</span><span>24px 图标底 + 标题</span></div>
+                <img
+                  src="./assets/detail-settings-head-before.png"
+                  alt="改前设置卡片头：太阳图标放在浅灰方形底中，右侧是外观标题"
+                  width="410"
+                  height="50"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="shot shot--after">
+                <div class="shot__head"><span class="shot__label">改后</span><span>14px 深色标题</span></div>
+                <img
+                  src="./assets/detail-settings-head-after.png"
+                  alt="改后设置卡片头：只保留外观标题文字"
+                  width="410"
+                  height="50"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </figure>
+
+        </div>
+
+        <figure class="mini-figure">
+          <div class="shot shot--after">
+            <div class="shot__head"><span class="shot__label">改后 · 深色模式</span></div>
+            <img
+              src="./assets/after-manage-dark.png"
+              alt="改后任务管理页深色模式：主次按钮、循环摘要与侧栏绿色选中态保持一致"
+              width="1100"
+              height="760"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <figcaption>
+            <strong>深色模式同步验证</strong>
+            主按钮、次按钮、循环摘要与侧栏绿色选中态都使用同一组语义 token，浅色与深色下的层级一致。
+          </figcaption>
+        </figure>
+
+        <p class="pair-note">
+          说明：本页只展示 UI 与 UX 差异，不包含源码 diff 或提交说明。所有截图来自同一组演示数据，由改前 commit 与当前分支分别渲染。
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer page">
+      <p><strong>DailyTask · UI/UX Diff Review</strong> · 分支 ui-simplify</p>
+      <p>验证：608 tests passed · typecheck · lint · docs:check</p>
+    </footer>
+  </body>
+</html>
