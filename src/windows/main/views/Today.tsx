@@ -6,6 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
+import { cycleDayIndex, cycleVersionAt } from "../../../domain/cycle";
 import { nextCellState } from "../../../domain/settle";
 import { useCheckinsStore } from "../../../stores/checkinsStore";
 import {
@@ -183,12 +184,23 @@ export default function Today() {
             {t("today.empty")}
           </p>
         ) : (
-          data.groups.map((group) => (
+          data.groups.map((group) => {
+            const cycle = group.type.cycle;
+            const version = cycle ? cycleVersionAt(cycle, data.today) : null;
+            const cycleDay =
+              cycle && version
+                ? t("today.cycleDay", {
+                    day: cycleDayIndex(cycle, data.today) + 1,
+                    days: version.days.length,
+                  })
+                : null;
+            return (
             <TaskGroup
               key={group.type.id}
               group={group}
               title={typeDisplayName(group.type, t)}
               color={typeColorVar(group.type)}
+              cycleDay={cycleDay}
               open={!collapsed.has(group.type.id)}
               hidden={group.path
                 .slice(0, -1)
@@ -199,7 +211,8 @@ export default function Today() {
               onValue={saveValue}
               onMenu={(row, event) => openMenu("task", row.task.name, event)}
             />
-          ))
+            );
+          })
         )}
       </section>
 
@@ -376,6 +389,7 @@ function TaskGroup({
   group,
   title,
   color,
+  cycleDay,
   open,
   hidden,
   onToggle,
@@ -387,6 +401,7 @@ function TaskGroup({
   group: TodayTypeGroup;
   title: string;
   color: string;
+  cycleDay: string | null;
   open: boolean;
   hidden: boolean;
   onToggle: () => void;
@@ -428,6 +443,14 @@ function TaskGroup({
           style={{ background: color }}
         />
         <span className="truncate">{title}</span>
+        {cycleDay ? (
+          <span
+            data-cycle-day-badge
+            className="shrink-0 rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_30%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_8%,var(--color-surface))] px-1.5 py-px text-[11px] font-semibold text-[var(--color-voluntary)]"
+          >
+            ↻ {cycleDay}
+          </span>
+        ) : null}
         <span aria-hidden="true" className="shrink-0 text-xs leading-none">
           {open ? "▾" : "▸"}
         </span>

@@ -1089,7 +1089,11 @@ describe("Manage", () => {
     const badge = container.querySelector(
       '[data-cycle-badge="fitness"]',
     ) as Element;
+    expect(badge).toHaveTextContent("第 1/2 天 · 深蹲");
     expect(badge).toHaveTextContent("循环 · 2 天");
+    expect(
+      container.querySelector('[data-cycle-edit="fitness"]'),
+    ).toHaveTextContent("编辑循环");
     fireEvent.click(badge);
 
     expect(

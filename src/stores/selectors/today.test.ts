@@ -313,5 +313,6 @@ describe("cycle types in today", () => {
 
     expect(data.voluntary.map((row) => row.task.id)).toEqual(["c2"]);
     expect(data.groups.find((group) => group.type.id === "fitness")?.rows.map((row) => row.task.id)).toEqual(["c2"]);
+    expect(data.groups.find((group) => group.type.id === "fitness")?.type.cycle).toBeTruthy();
   });
 });

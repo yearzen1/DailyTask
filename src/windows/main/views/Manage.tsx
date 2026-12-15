@@ -15,6 +15,9 @@ import {
 import { addDays, logicalToday } from "../../../domain/date";
 import {
   MAX_CYCLE_DAYS,
+  cycleDayIndex,
+  cycleTasksOn,
+  cycleVersionAt,
   previewCycleSchedule,
   validateCycleDays,
   type CycleItemDraft,
@@ -72,7 +75,7 @@ import { useDayNow } from "../../../stores/dayStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { useTaskTypesStore } from "../../../stores/taskTypesStore";
 import { useTasksStore } from "../../../stores/tasksStore";
-import { Chip, chipClass, type ChipVariant } from "../../../ui/Chip";
+import { Chip, type ChipVariant } from "../../../ui/Chip";
 import { ConfirmDeleteButton } from "../../../ui/ConfirmDeleteButton";
 import { DateField } from "../../../ui/DateField";
 import {
@@ -514,9 +517,9 @@ export default function Manage() {
             type="button"
             data-manage-new-cycle
             onClick={() => setCreating("cycle")}
-            className="rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--color-text)] hover:bg-[var(--state-hover)]"
+            className="rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_45%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_7%,var(--color-surface))] px-3 py-1 text-[11px] font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_13%,var(--color-surface))]"
           >
-            ＋ {t("manage.newCycle")}
+            ↻ {t("manage.newCycle")}
           </button>
           <button
             type="button"
@@ -590,6 +593,8 @@ export default function Manage() {
                   onPointerUp={endGroupPress}
                   onPointerCancel={cancelGroupPress}
                   onLostPointerCapture={cancelGroupPress}
+                  today={today}
+                  tasks={tasks}
                   onEditCycle={
                     group.type.cycle
                       ? () => setEditingCycle(group.type)
@@ -818,6 +823,8 @@ function TypeGroupHeaderRow({
   onPointerUp,
   onPointerCancel,
   onLostPointerCapture,
+  today,
+  tasks,
   onEditCycle,
 }: {
   group: ManageGroup;
@@ -833,10 +840,34 @@ function TypeGroupHeaderRow({
   onPointerUp: (event: ReactPointerEvent<HTMLTableRowElement>) => void;
   onPointerCancel: () => void;
   onLostPointerCapture: () => void;
+  today: string;
+  tasks: readonly Task[];
   onEditCycle?: () => void;
 }) {
   const t = useT();
   const name = typeDisplayName(group.type, t);
+  const cycle = group.type.cycle ?? null;
+  const cycleSummary = (() => {
+    if (!cycle) {
+      return null;
+    }
+    const version = cycleVersionAt(cycle, today);
+    if (!version) {
+      return t("manage.cycle.headerStarts", {
+        date: format(parseISO(cycle.anchor), "MM/dd"),
+      });
+    }
+    const day = cycleDayIndex(cycle, today) + 1;
+    const names = cycleTasksOn(cycle, today)
+      .map((taskId) => tasks.find((task) => task.id === taskId)?.name)
+      .filter((value): value is string => Boolean(value));
+    return t("manage.cycle.headerToday", {
+      day,
+      days: version.days.length,
+      tasks:
+        names.length > 0 ? names.join(" + ") : t("manage.cycle.rest"),
+    });
+  })();
   const dropStyle =
     drop === "before"
       ? "inset 0 2px 0 var(--color-voluntary)"
@@ -868,6 +899,8 @@ function TypeGroupHeaderRow({
       }}
       className={clsx(
         "group/type select-none border-b border-[var(--color-border)] bg-[var(--color-surface-2)]",
+        group.type.cycle &&
+          "bg-[color-mix(in_srgb,var(--color-voluntary)_4%,var(--color-surface-2))]",
         dragging && "opacity-60",
       )}
     >
@@ -941,28 +974,39 @@ function TypeGroupHeaderRow({
           >
             {group.count}
           </span>
-          {group.type.cycle ? (
-            <button
-              type="button"
-              data-cycle-badge={group.type.id}
-              onClick={(event) => {
-                event.stopPropagation();
-                onEditCycle?.();
-              }}
-              className={chipClass(
-                "info",
-                "md",
-                "cursor-pointer hover:opacity-80 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
-              )}
-              title={t("manage.cycle.badgeHint")}
-            >
-              {t("manage.cycle.badge", {
-                days:
-                  group.type.cycle.versions[
-                    group.type.cycle.versions.length - 1
-                  ]?.days.length ?? 0,
-              })}
-            </button>
+          {cycle && cycleSummary ? (
+            <>
+              <button
+                type="button"
+                data-cycle-badge={group.type.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onEditCycle?.();
+                }}
+                className="inline-flex h-5 max-w-[min(380px,42vw)] shrink-0 items-center gap-1 truncate rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_35%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_10%,var(--color-surface))] px-2 text-[11px] font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_16%,var(--color-surface))] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                title={cycleSummary}
+              >
+                <span className="truncate">{cycleSummary}</span>
+                <span className="ml-0.5 shrink-0 rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--color-voluntary)_14%,transparent)] px-1.5 text-[10px] font-semibold">
+                  {t("manage.cycle.badge", {
+                    days:
+                      cycle.versions[cycle.versions.length - 1]?.days.length ??
+                      0,
+                  })}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-cycle-edit={group.type.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onEditCycle?.();
+                }}
+                className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-voluntary)] underline-offset-2 hover:bg-[color-mix(in_srgb,var(--color-voluntary)_10%,transparent)] hover:underline focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+              >
+                {t("manage.cycle.editButton")}
+              </button>
+            </>
           ) : null}
           {drop === "inside" ? (
             <span className="shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-1.5 py-px text-[10px] font-semibold text-white">
@@ -1473,7 +1517,6 @@ function CycleEditorDialog({
         setSubmitting(false);
       });
   };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <button
@@ -1497,330 +1540,402 @@ function CycleEditorDialog({
             onClose();
           }
         }}
-        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[440px] max-w-[calc(100vw-32px)] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-popover)]"
+        className="relative z-10 flex max-h-[calc(100vh-48px)] w-[520px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-popover)]"
       >
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-sm font-semibold">
-            {t(
-              mode === "create"
-                ? "manage.cycle.createTitle"
-                : "manage.cycle.editTitle",
-            )}
-          </h2>
-          <p className="m-0 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-            {t("manage.cycle.subtitle")}
-          </p>
-        </div>
-
-        {mode === "create" ? (
-          <>
-            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-              {t("manage.cycle.typeName")}
-              <input
-                autoFocus
-                data-cycle-name
-                value={name}
-                placeholder={t("types.namePlaceholder")}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  touch();
-                }}
-                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-              {t("types.field.parent")}
-              <select
-                data-cycle-parent
-                value={parent}
-                onChange={(event) => setParent(event.target.value)}
-                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-              >
-                <option value="">{t("types.parentNone")}</option>
-                {flat.map((node) => (
-                  <option key={node.type.id} value={node.type.id}>
-                    {`${"\u3000".repeat(node.depth)}${typeDisplayName(node.type, t)}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
-              {t("manage.cycle.start")}
-              <DateField
-                data-cycle-start
-                value={anchor || null}
-                onChange={(next) => setAnchor(next ?? "")}
-                aria-label={t("manage.cycle.start")}
-                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
-              />
-            </label>
-          </>
-        ) : (
-          <p
-            data-cycle-effective
-            className="m-0 text-[11px] tabular-nums leading-relaxed text-[var(--color-text-muted)]"
+        <div className="flex shrink-0 items-start gap-3 border-b border-[var(--color-border)] px-4 py-3">
+          <span
+            aria-hidden="true"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--color-voluntary)_12%,transparent)] text-base font-semibold leading-none text-[var(--color-voluntary)]"
           >
-            {t(
-              effective === tomorrow
-                ? "manage.cycle.effectiveFrom"
-                : "manage.cycle.effectiveOn",
-              { date: format(parseISO(effective), "MM/dd") },
-            )}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2">
-          {days.map((day, dayIndex) => {
-            const selectedToday = new Set(
-              day
-                .map((item) => item.taskId)
-                .filter((taskId): taskId is string => taskId !== null),
-            );
-            const options = availableTasks.filter(
-              (task) => !selectedToday.has(task.id),
-            );
-            const selectedForDay = selectedExisting[dayIndex] ?? [];
-            return (
-              <div
-                key={dayIndex}
-                data-cycle-day={dayIndex}
-                className="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-2)] p-2"
-              >
-                <div className="flex items-center gap-1.5">
-                  <span
-                    data-cycle-rest={day.length === 0 ? dayIndex : undefined}
-                    className="text-[11px] font-semibold text-[var(--color-text-secondary)]"
-                    title={day.length === 0 ? t("manage.cycle.restHint") : undefined}
-                  >
-                    {day.length > 0
-                      ? t("manage.cycle.dayWithCount", {
-                          index: dayIndex + 1,
-                          count: day.length,
-                        })
-                      : t("manage.cycle.dayRestTitle", {
-                          index: dayIndex + 1,
-                        })}
-                  </span>
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      data-cycle-day-up={dayIndex}
-                      aria-label={t("manage.cycle.moveDayUp", {
-                        index: dayIndex + 1,
-                      })}
-                      disabled={dayIndex === 0}
-                      onClick={() => moveDay(dayIndex, -1)}
-                      className="rounded-[var(--radius-control)] px-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      data-cycle-day-down={dayIndex}
-                      aria-label={t("manage.cycle.moveDayDown", {
-                        index: dayIndex + 1,
-                      })}
-                      disabled={dayIndex === days.length - 1}
-                      onClick={() => moveDay(dayIndex, 1)}
-                      className="rounded-[var(--radius-control)] px-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      data-cycle-remove-day={dayIndex}
-                      aria-label={t("manage.cycle.removeDay", {
-                        index: dayIndex + 1,
-                      })}
-                      disabled={days.length <= 1}
-                      onClick={() => removeDay(dayIndex)}
-                      className="rounded-[var(--radius-control)] px-1.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-
-                {day.map((item) => (
-                  <div
-                    key={item.key}
-                    data-cycle-action={item.taskId ?? item.key}
-                    className="flex items-center gap-1.5"
-                  >
-                    {item.taskId !== null ? (
-                      <span className="min-w-0 flex-1 wrap-anywhere rounded-[var(--radius-control)] bg-[var(--color-surface)] px-2 py-1 text-xs">
-                        {taskById.get(item.taskId)?.name ?? item.name}
-                      </span>
-                    ) : (
-                      <input
-                        data-cycle-new-name={item.key}
-                        value={item.name}
-                        aria-label={t("manage.cycle.newPlaceholder")}
-                        onChange={(event) =>
-                          updateNewName(dayIndex, item.key, event.target.value)
-                        }
-                        className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      data-cycle-remove-action={`${dayIndex}-${item.key}`}
-                      aria-label={t("manage.cycle.removeAction")}
-                      onClick={() => removeAction(dayIndex, item.key)}
-                      className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-
-                <button
-                  type="button"
-                  data-cycle-add-task={dayIndex}
-                  aria-expanded={addingDay === dayIndex}
-                  onClick={() =>
-                    setAddingDay((current) =>
-                      current === dayIndex ? null : dayIndex,
-                    )
-                  }
-                  className="self-start rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
-                >
-                  {t("manage.cycle.addTask")}
-                </button>
-
-                {addingDay === dayIndex ? (
-                  <div
-                    data-cycle-add-panel={dayIndex}
-                    className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        {t("manage.cycle.pickExisting")}
-                      </span>
-                      {options.length === 0 ? (
-                        <span className="text-[11px] text-[var(--color-text-muted)]">
-                          {t("manage.cycle.existingNone")}
-                        </span>
-                      ) : (
-                        <div className="flex max-h-[132px] flex-col overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
-                          {options.map((task) => (
-                            <label
-                              key={task.id}
-                              className="flex cursor-pointer items-center gap-2 border-b border-[var(--color-border)] px-2 py-1 text-xs last:border-b-0 hover:bg-[var(--state-hover)]"
-                            >
-                              <input
-                                type="checkbox"
-                                data-cycle-existing-option={task.id}
-                                checked={selectedForDay.includes(task.id)}
-                                onChange={() =>
-                                  toggleExisting(dayIndex, task.id)
-                                }
-                                className="size-3.5 cursor-pointer accent-[var(--color-voluntary)]"
-                              />
-                              <span className="min-w-0 flex-1 wrap-anywhere">
-                                {task.name}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        data-cycle-add-selected={dayIndex}
-                        disabled={selectedForDay.length === 0}
-                        onClick={() => addSelectedExisting(dayIndex)}
-                        className="self-start rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-40"
-                      >
-                        {t("manage.cycle.addSelected", {
-                          count: selectedForDay.length,
-                        })}
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        data-cycle-new-input={dayIndex}
-                        value={newInputs[dayIndex] ?? ""}
-                        aria-label={t("manage.cycle.newPlaceholder")}
-                        placeholder={t("manage.cycle.newPlaceholder")}
-                        onChange={(event) =>
-                          setNewInputs((current) => ({
-                            ...current,
-                            [dayIndex]: event.target.value,
-                          }))
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addNewAction(dayIndex);
-                          }
-                        }}
-                        className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-                      />
-                      <button
-                        type="button"
-                        data-cycle-add-new={dayIndex}
-                        disabled={(newInputs[dayIndex] ?? "").trim() === ""}
-                        onClick={() => addNewAction(dayIndex)}
-                        className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-                      >
-                        {t("manage.cycle.addAction")}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-
-          <div>
-            <button
-              type="button"
-              data-cycle-add-day
-              disabled={days.length >= MAX_CYCLE_DAYS}
-              onClick={addDay}
-              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-            >
-              {t("manage.cycle.addDay")}
-            </button>
+            ↻
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex items-center gap-2">
+              <h2 className="m-0 text-sm font-semibold">
+                {t(
+                  mode === "create"
+                    ? "manage.cycle.createTitle"
+                    : "manage.cycle.editTitle",
+                )}
+              </h2>
+              {mode === "edit" && type ? (
+                <span className="rounded-[var(--radius-pill)] bg-[var(--color-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                  {typeDisplayName(type, t)}
+                </span>
+              ) : null}
+            </div>
+            <p className="m-0 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+              {t("manage.cycle.subtitle")}
+            </p>
           </div>
         </div>
 
-        <div
-          data-cycle-preview
-          className="rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-        >
-          <span className="mr-1">{t("manage.cycle.preview")}</span>
-          {preview.map((day, index) => {
-            const names = day.taskIds
-              .map((id) => previewLabels.get(id) ?? "")
-              .filter((label) => label !== "");
-            return (
-              <span key={day.date} className="whitespace-nowrap">
-                {index > 0 ? " · " : ""}
-                <span className="tabular-nums">
-                  {format(parseISO(day.date), "MM/dd")}
-                </span>{" "}
-                {names.length > 0
-                  ? names.join(" + ")
-                  : t("manage.cycle.rest")}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+          {mode === "create" ? (
+            <div className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                {t("manage.cycle.typeName")}
+                <input
+                  autoFocus
+                  data-cycle-name
+                  value={name}
+                  placeholder={t("types.namePlaceholder")}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    touch();
+                  }}
+                  className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                  {t("types.field.parent")}
+                  <select
+                    data-cycle-parent
+                    value={parent}
+                    onChange={(event) => setParent(event.target.value)}
+                    className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-sm text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                  >
+                    <option value="">{t("types.parentNone")}</option>
+                    {flat.map((node) => (
+                      <option key={node.type.id} value={node.type.id}>
+                        {`${"\u3000".repeat(node.depth)}${typeDisplayName(node.type, t)}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                  {t("manage.cycle.start")}
+                  <DateField
+                    data-cycle-start
+                    value={anchor || null}
+                    onChange={(next) => setAnchor(next ?? "")}
+                    aria-label={t("manage.cycle.start")}
+                    className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-sm text-[var(--color-text)]"
+                  />
+                </label>
+              </div>
+            </div>
+          ) : (
+            <p
+              data-cycle-effective
+              className="m-0 flex items-center gap-2 rounded-[var(--radius-control)] border border-[color-mix(in_srgb,var(--color-voluntary)_28%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_7%,transparent)] px-3 py-2 text-xs tabular-nums leading-relaxed text-[var(--color-text-secondary)]"
+            >
+              <span aria-hidden="true" className="text-[var(--color-voluntary)]">
+                ⏱
               </span>
-            );
-          })}
+              {t(
+                effective === tomorrow
+                  ? "manage.cycle.effectiveFrom"
+                  : "manage.cycle.effectiveOn",
+                { date: format(parseISO(effective), "MM/dd") },
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-2.5">
+            {days.map((day, dayIndex) => {
+              const selectedToday = new Set(
+                day
+                  .map((item) => item.taskId)
+                  .filter((taskId): taskId is string => taskId !== null),
+              );
+              const options = availableTasks.filter(
+                (task) => !selectedToday.has(task.id),
+              );
+              const selectedForDay = selectedExisting[dayIndex] ?? [];
+              return (
+                <div
+                  key={dayIndex}
+                  data-cycle-day={dayIndex}
+                  className={clsx(
+                    "flex flex-col gap-2 rounded-[var(--radius-card)] border p-3",
+                    day.length === 0
+                      ? "border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-2)]"
+                      : "border-[var(--color-border)] bg-[var(--color-surface)]",
+                  )}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--color-surface-2)] text-[11px] font-semibold tabular-nums text-[var(--color-text-secondary)]"
+                    >
+                      {dayIndex + 1}
+                    </span>
+                    <span
+                      data-cycle-rest={day.length === 0 ? dayIndex : undefined}
+                      className={clsx(
+                        "text-xs font-semibold",
+                        day.length === 0
+                          ? "text-[var(--color-text-muted)]"
+                          : "text-[var(--color-text)]",
+                      )}
+                      title={day.length === 0 ? t("manage.cycle.restHint") : undefined}
+                    >
+                      {day.length > 0
+                        ? t("manage.cycle.dayWithCount", {
+                            index: dayIndex + 1,
+                            count: day.length,
+                          })
+                        : t("manage.cycle.dayRestTitle", {
+                            index: dayIndex + 1,
+                          })}
+                    </span>
+                    <div className="ml-auto flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        data-cycle-day-up={dayIndex}
+                        aria-label={t("manage.cycle.moveDayUp", {
+                          index: dayIndex + 1,
+                        })}
+                        disabled={dayIndex === 0}
+                        onClick={() => moveDay(dayIndex, -1)}
+                        className="grid size-6 place-items-center rounded-[var(--radius-control)] text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        data-cycle-day-down={dayIndex}
+                        aria-label={t("manage.cycle.moveDayDown", {
+                          index: dayIndex + 1,
+                        })}
+                        disabled={dayIndex === days.length - 1}
+                        onClick={() => moveDay(dayIndex, 1)}
+                        className="grid size-6 place-items-center rounded-[var(--radius-control)] text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        data-cycle-remove-day={dayIndex}
+                        aria-label={t("manage.cycle.removeDay", {
+                          index: dayIndex + 1,
+                        })}
+                        disabled={days.length <= 1}
+                        onClick={() => removeDay(dayIndex)}
+                        className="grid size-6 place-items-center rounded-[var(--radius-control)] text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+
+                  {day.length > 0 ? (
+                    <div className="flex flex-col gap-1.5">
+                      {day.map((item) => (
+                        <div
+                          key={item.key}
+                          data-cycle-action={item.taskId ?? item.key}
+                          className="flex min-h-[32px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-2)] pl-2.5 pr-1"
+                        >
+                          <i
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 rounded-full bg-[var(--color-voluntary)]"
+                          />
+                          {item.taskId !== null ? (
+                            <span className="min-w-0 flex-1 wrap-anywhere py-1 text-xs font-medium">
+                              {taskById.get(item.taskId)?.name ?? item.name}
+                            </span>
+                          ) : (
+                            <input
+                              data-cycle-new-name={item.key}
+                              value={item.name}
+                              aria-label={t("manage.cycle.newPlaceholder")}
+                              onChange={(event) =>
+                                updateNewName(dayIndex, item.key, event.target.value)
+                              }
+                              className="min-w-0 flex-1 rounded-[var(--radius-control)] border-0 bg-transparent py-1 text-xs font-medium text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            data-cycle-remove-action={`${dayIndex}-${item.key}`}
+                            aria-label={t("manage.cycle.removeAction")}
+                            onClick={() => removeAction(dayIndex, item.key)}
+                            className="grid size-6 shrink-0 place-items-center rounded-[var(--radius-control)] text-xs text-[var(--color-text-muted)] hover:bg-[color-mix(in_srgb,var(--color-missed)_10%,transparent)] hover:text-[var(--color-missed)]"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    data-cycle-add-task={dayIndex}
+                    aria-expanded={addingDay === dayIndex}
+                    onClick={() =>
+                      setAddingDay((current) =>
+                        current === dayIndex ? null : dayIndex,
+                      )
+                    }
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-[color-mix(in_srgb,var(--color-voluntary)_45%,var(--color-border))] bg-transparent text-xs font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_8%,transparent)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                  >
+                    {t("manage.cycle.addTask")}
+                  </button>
+
+                  {addingDay === dayIndex ? (
+                    <div
+                      data-cycle-add-panel={dayIndex}
+                      className="flex flex-col gap-2.5 rounded-[var(--radius-card)] border border-[color-mix(in_srgb,var(--color-voluntary)_32%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_5%,var(--color-surface-2))] p-2.5"
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                          {t("manage.cycle.pickExisting")}
+                        </span>
+                        {options.length === 0 ? (
+                          <span className="text-[11px] text-[var(--color-text-muted)]">
+                            {t("manage.cycle.existingNone")}
+                          </span>
+                        ) : (
+                          <div className="flex max-h-[132px] flex-col overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+                            {options.map((task) => (
+                              <label
+                                key={task.id}
+                                className="flex min-h-[30px] cursor-pointer items-center gap-2 border-b border-[var(--color-border)] px-2.5 py-1 text-xs last:border-b-0 hover:bg-[var(--state-hover)]"
+                              >
+                                <input
+                                  type="checkbox"
+                                  data-cycle-existing-option={task.id}
+                                  checked={selectedForDay.includes(task.id)}
+                                  onChange={() =>
+                                    toggleExisting(dayIndex, task.id)
+                                  }
+                                  className="size-3.5 cursor-pointer accent-[var(--color-voluntary)]"
+                                />
+                                <span className="min-w-0 flex-1 wrap-anywhere">
+                                  {task.name}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          data-cycle-add-selected={dayIndex}
+                          disabled={selectedForDay.length === 0}
+                          onClick={() => addSelectedExisting(dayIndex)}
+                          className="self-start rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-on-green)] disabled:opacity-40"
+                        >
+                          {t("manage.cycle.addSelected", {
+                            count: selectedForDay.length,
+                          })}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                          {t("manage.cycle.newTask")}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            data-cycle-new-input={dayIndex}
+                            value={newInputs[dayIndex] ?? ""}
+                            aria-label={t("manage.cycle.newPlaceholder")}
+                            placeholder={t("manage.cycle.newPlaceholder")}
+                            onChange={(event) =>
+                              setNewInputs((current) => ({
+                                ...current,
+                                [dayIndex]: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                addNewAction(dayIndex);
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                          />
+                          <button
+                            type="button"
+                            data-cycle-add-new={dayIndex}
+                            disabled={(newInputs[dayIndex] ?? "").trim() === ""}
+                            onClick={() => addNewAction(dayIndex)}
+                            className="h-7 shrink-0 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-40"
+                          >
+                            {t("manage.cycle.addAction")}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+
+            <div>
+              <button
+                type="button"
+                data-cycle-add-day
+                disabled={days.length >= MAX_CYCLE_DAYS}
+                onClick={addDay}
+                className="rounded-[var(--radius-control)] px-2 py-1 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+              >
+                {t("manage.cycle.addDay")}
+              </button>
+            </div>
+          </div>
+
+          <div
+            data-cycle-preview
+            className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3"
+          >
+            <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
+              {t("manage.cycle.preview")}
+            </span>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+              {preview.map((day, index) => {
+                const names = day.taskIds
+                  .map((id) => previewLabels.get(id) ?? "")
+                  .filter((label) => label !== "");
+                return (
+                  <div
+                    key={day.date}
+                    data-cycle-preview-day={day.date}
+                    className={clsx(
+                      "flex items-start gap-1.5 text-[11px] leading-relaxed",
+                      names.length === 0
+                        ? "text-[var(--color-text-muted)]"
+                        : index === 0
+                          ? "font-medium text-[var(--color-text)]"
+                          : "text-[var(--color-text-secondary)]",
+                    )}
+                  >
+                    <span className="shrink-0 tabular-nums text-[var(--color-text-muted)]">
+                      {format(parseISO(day.date), "MM/dd")}
+                    </span>
+                    {names.length > 0 ? (
+                      <span className="min-w-0 wrap-anywhere">
+                        {names.join(" + ")}
+                      </span>
+                    ) : (
+                      <span className="italic">
+                        {t("manage.cycle.rest")}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {visibleError ? (
-          <p
-            data-cycle-error
-            className="m-0 text-[11px] text-[var(--color-missed)]"
-          >
-            {visibleError}
-          </p>
-        ) : null}
-
-        <div className="mt-1 flex justify-end gap-1.5">
+        <div className="flex shrink-0 items-center gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+          {visibleError ? (
+            <p
+              data-cycle-error
+              className="m-0 mr-auto min-w-0 rounded-[var(--radius-control)] bg-[color-mix(in_srgb,var(--color-missed)_8%,transparent)] px-2 py-1 text-[11px] leading-tight text-[var(--color-missed)]"
+            >
+              {visibleError}
+            </p>
+          ) : (
+            <span className="mr-auto" />
+          )}
           <button
             type="button"
             data-cycle-cancel
@@ -1833,7 +1948,7 @@ function CycleEditorDialog({
             type="submit"
             data-cycle-submit
             disabled={!canSubmit}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+            className="rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 py-1 text-[11px] font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t(mode === "edit" ? "manage.save" : "manage.submit")}
           </button>

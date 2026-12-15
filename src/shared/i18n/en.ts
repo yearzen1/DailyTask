@@ -42,6 +42,7 @@ export const en: Messages = {
   "today.addValue": "+ value",
   "today.editValue": "Record value",
   "today.menu.task": "Task actions",
+  "today.cycleDay": "Day {day}/{days}",
 
   "deadline.inDays": "{days} days left",
   "deadline.today": "Due today",
@@ -97,6 +98,10 @@ export const en: Messages = {
   "manage.newCycle": "Cycle type",
   "manage.cycle.badge": "Cycle · {days} days",
   "manage.cycle.badgeHint": "Click to edit the cycle",
+  "manage.cycle.headerToday": "↻ Day {day}/{days} · {tasks}",
+  "manage.cycle.headerStarts": "↻ Cycle · starts {date}",
+  "manage.cycle.editButton": "Edit cycle",
+  "manage.cycle.newTask": "New task",
   "manage.cycle.createTitle": "New cycle type",
   "manage.cycle.editTitle": "Edit cycle",
   "manage.cycle.subtitle": "Tasks in this type rotate by day and keep their own checks and stats",

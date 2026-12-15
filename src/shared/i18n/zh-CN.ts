@@ -43,6 +43,7 @@ export const zhCN = {
   "today.addValue": "＋值",
   "today.editValue": "记录值",
   "today.menu.task": "任务操作",
+  "today.cycleDay": "第 {day}/{days} 天",
 
   "deadline.inDays": "还差 {days} 天",
   "deadline.today": "今天截止",
@@ -98,6 +99,10 @@ export const zhCN = {
   "manage.newCycle": "循环类型",
   "manage.cycle.badge": "循环 · {days} 天",
   "manage.cycle.badgeHint": "点击编辑循环",
+  "manage.cycle.headerToday": "↻ 第 {day}/{days} 天 · {tasks}",
+  "manage.cycle.headerStarts": "↻ 循环 · {date} 开始",
+  "manage.cycle.editButton": "编辑循环",
+  "manage.cycle.newTask": "新建任务",
   "manage.cycle.createTitle": "新建循环类型",
   "manage.cycle.editTitle": "编辑循环",
   "manage.cycle.subtitle": "类型下的任务按天轮换，各自打勾与统计",
