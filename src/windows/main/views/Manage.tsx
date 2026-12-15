@@ -1248,6 +1248,10 @@ function CycleEditorDialog({
     mode === "edit" ? initialCycleDays(type ?? null, tasks) : [[]],
   );
   const [newInputs, setNewInputs] = useState<Record<number, string>>({});
+  const [addingDay, setAddingDay] = useState<number | null>(null);
+  const [selectedExisting, setSelectedExisting] = useState<
+    Record<number, string[]>
+  >({});
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -1341,21 +1345,38 @@ function CycleEditorDialog({
     touch();
   };
 
-  const pickExisting = (dayIndex: number, taskId: string) => {
-    if (taskId === "") {
-      return;
-    }
-    const task = taskById.get(taskId);
-    if (!task) {
+  const toggleExisting = (dayIndex: number, taskId: string) => {
+    setSelectedExisting((current) => {
+      const list = current[dayIndex] ?? [];
+      return {
+        ...current,
+        [dayIndex]: list.includes(taskId)
+          ? list.filter((id) => id !== taskId)
+          : [...list, taskId],
+      };
+    });
+  };
+
+  const addSelectedExisting = (dayIndex: number) => {
+    const ids = selectedExisting[dayIndex] ?? [];
+    const items = ids
+      .map((taskId) => taskById.get(taskId))
+      .filter((task): task is Task => task !== undefined)
+      .map((task) => ({
+        key: nextDraftKey(),
+        taskId: task.id,
+        name: task.name,
+      }));
+    if (items.length === 0) {
       return;
     }
     setDays((current) =>
       current.map((day, index) =>
-        index === dayIndex
-          ? [...day, { key: nextDraftKey(), taskId, name: task.name }]
-          : day,
+        index === dayIndex ? [...day, ...items] : day,
       ),
     );
+    setSelectedExisting((current) => ({ ...current, [dayIndex]: [] }));
+    setAddingDay(null);
     touch();
   };
 
@@ -1380,6 +1401,7 @@ function CycleEditorDialog({
   };
 
   const moveDay = (index: number, offset: number) => {
+    setAddingDay(null);
     setDays((current) => {
       const target = index + offset;
       if (target < 0 || target >= current.length) {
@@ -1393,6 +1415,7 @@ function CycleEditorDialog({
   };
 
   const removeDay = (index: number) => {
+    setAddingDay(null);
     setDays((current) =>
       current.length <= 1 ? current : current.filter((_, itemIndex) => itemIndex !== index),
     );
@@ -1400,6 +1423,7 @@ function CycleEditorDialog({
   };
 
   const addDay = () => {
+    setAddingDay(null);
     setDays((current) =>
       current.length >= MAX_CYCLE_DAYS ? current : [...current, []],
     );
@@ -1557,6 +1581,7 @@ function CycleEditorDialog({
             const options = availableTasks.filter(
               (task) => !selectedToday.has(task.id),
             );
+            const selectedForDay = selectedExisting[dayIndex] ?? [];
             return (
               <div
                 key={dayIndex}
@@ -1564,18 +1589,20 @@ function CycleEditorDialog({
                 className="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-2)] p-2"
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
-                    {t("manage.cycle.day", { index: dayIndex + 1 })}
+                  <span
+                    data-cycle-rest={day.length === 0 ? dayIndex : undefined}
+                    className="text-[11px] font-semibold text-[var(--color-text-secondary)]"
+                    title={day.length === 0 ? t("manage.cycle.restHint") : undefined}
+                  >
+                    {day.length > 0
+                      ? t("manage.cycle.dayWithCount", {
+                          index: dayIndex + 1,
+                          count: day.length,
+                        })
+                      : t("manage.cycle.dayRestTitle", {
+                          index: dayIndex + 1,
+                        })}
                   </span>
-                  {day.length === 0 ? (
-                    <span
-                      data-cycle-rest={dayIndex}
-                      className="text-[11px] text-[var(--color-text-muted)]"
-                      title={t("manage.cycle.restHint")}
-                    >
-                      {t("manage.cycle.rest")}
-                    </span>
-                  ) : null}
                   <div className="ml-auto flex items-center gap-0.5">
                     <button
                       type="button"
@@ -1649,52 +1676,101 @@ function CycleEditorDialog({
                   </div>
                 ))}
 
-                <div className="flex items-center gap-1.5">
-                  <select
-                    data-cycle-pick-existing={dayIndex}
-                    aria-label={t("manage.cycle.pickExisting")}
-                    value=""
-                    onChange={(event) =>
-                      pickExisting(dayIndex, event.target.value)
-                    }
-                    className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                <button
+                  type="button"
+                  data-cycle-add-task={dayIndex}
+                  aria-expanded={addingDay === dayIndex}
+                  onClick={() =>
+                    setAddingDay((current) =>
+                      current === dayIndex ? null : dayIndex,
+                    )
+                  }
+                  className="self-start rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+                >
+                  {t("manage.cycle.addTask")}
+                </button>
+
+                {addingDay === dayIndex ? (
+                  <div
+                    data-cycle-add-panel={dayIndex}
+                    className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2"
                   >
-                    <option value="">{t("manage.cycle.pickExisting")}</option>
-                    {options.map((task) => (
-                      <option key={task.id} value={task.id}>
-                        {task.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    data-cycle-new-input={dayIndex}
-                    value={newInputs[dayIndex] ?? ""}
-                    aria-label={t("manage.cycle.newPlaceholder")}
-                    placeholder={t("manage.cycle.newPlaceholder")}
-                    onChange={(event) =>
-                      setNewInputs((current) => ({
-                        ...current,
-                        [dayIndex]: event.target.value,
-                      }))
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        addNewAction(dayIndex);
-                      }
-                    }}
-                    className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-                  />
-                  <button
-                    type="button"
-                    data-cycle-add-new={dayIndex}
-                    disabled={(newInputs[dayIndex] ?? "").trim() === ""}
-                    onClick={() => addNewAction(dayIndex)}
-                    className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
-                  >
-                    {t("manage.cycle.addAction")}
-                  </button>
-                </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] text-[var(--color-text-muted)]">
+                        {t("manage.cycle.pickExisting")}
+                      </span>
+                      {options.length === 0 ? (
+                        <span className="text-[11px] text-[var(--color-text-muted)]">
+                          {t("manage.cycle.existingNone")}
+                        </span>
+                      ) : (
+                        <div className="flex max-h-[132px] flex-col overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
+                          {options.map((task) => (
+                            <label
+                              key={task.id}
+                              className="flex cursor-pointer items-center gap-2 border-b border-[var(--color-border)] px-2 py-1 text-xs last:border-b-0 hover:bg-[var(--state-hover)]"
+                            >
+                              <input
+                                type="checkbox"
+                                data-cycle-existing-option={task.id}
+                                checked={selectedForDay.includes(task.id)}
+                                onChange={() =>
+                                  toggleExisting(dayIndex, task.id)
+                                }
+                                className="size-3.5 cursor-pointer accent-[var(--color-voluntary)]"
+                              />
+                              <span className="min-w-0 flex-1 wrap-anywhere">
+                                {task.name}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        data-cycle-add-selected={dayIndex}
+                        disabled={selectedForDay.length === 0}
+                        onClick={() => addSelectedExisting(dayIndex)}
+                        className="self-start rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-40"
+                      >
+                        {t("manage.cycle.addSelected", {
+                          count: selectedForDay.length,
+                        })}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        data-cycle-new-input={dayIndex}
+                        value={newInputs[dayIndex] ?? ""}
+                        aria-label={t("manage.cycle.newPlaceholder")}
+                        placeholder={t("manage.cycle.newPlaceholder")}
+                        onChange={(event) =>
+                          setNewInputs((current) => ({
+                            ...current,
+                            [dayIndex]: event.target.value,
+                          }))
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addNewAction(dayIndex);
+                          }
+                        }}
+                        className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                      />
+                      <button
+                        type="button"
+                        data-cycle-add-new={dayIndex}
+                        disabled={(newInputs[dayIndex] ?? "").trim() === ""}
+                        onClick={() => addNewAction(dayIndex)}
+                        className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                      >
+                        {t("manage.cycle.addAction")}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}

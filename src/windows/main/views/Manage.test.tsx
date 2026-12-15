@@ -997,6 +997,9 @@ describe("Manage", () => {
     fireEvent.change(container.querySelector("[data-cycle-parent]") as Element, {
       target: { value: "health" },
     });
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-task='0']") as Element,
+    );
     fireEvent.change(
       container.querySelector("[data-cycle-new-input='0']") as Element,
       { target: { value: "深蹲" } },
@@ -1009,9 +1012,16 @@ describe("Manage", () => {
     );
 
     fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
-    fireEvent.change(
-      container.querySelector("[data-cycle-pick-existing='1']") as Element,
-      { target: { value: "t1" } },
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-task='1']") as Element,
+    );
+    fireEvent.click(
+      container.querySelector(
+        "[data-cycle-existing-option='t1']",
+      ) as Element,
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-selected='1']") as Element,
     );
     fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
     expect(container.querySelector("[data-cycle-preview]")).toHaveTextContent(
@@ -1163,6 +1173,9 @@ describe("Manage", () => {
     fireEvent.change(container.querySelector("[data-cycle-name]") as Element, {
       target: { value: "健身" },
     });
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-task='0']") as Element,
+    );
     fireEvent.change(
       container.querySelector("[data-cycle-new-input='0']") as Element,
       { target: { value: "深蹲" } },
@@ -1173,6 +1186,9 @@ describe("Manage", () => {
     expect(submit).not.toBeDisabled();
 
     fireEvent.click(container.querySelector("[data-cycle-add-day]") as Element);
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-task='1']") as Element,
+    );
     fireEvent.change(
       container.querySelector("[data-cycle-new-input='1']") as Element,
       { target: { value: " 深蹲 " } },
@@ -1184,6 +1200,39 @@ describe("Manage", () => {
       "动作名称不能重复",
     );
     expect(submit).toBeDisabled();
+  });
+
+  it("adds multiple existing tasks to one day at once", () => {
+    const { container } = render(<Manage />);
+    fireEvent.click(
+      container.querySelector("[data-manage-new-cycle]") as Element,
+    );
+    fireEvent.change(container.querySelector("[data-cycle-name]") as Element, {
+      target: { value: "健身" },
+    });
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-task='0']") as Element,
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-existing-option='t1']") as Element,
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-existing-option='t2']") as Element,
+    );
+    fireEvent.click(
+      container.querySelector("[data-cycle-add-selected='0']") as Element,
+    );
+
+    const day = container.querySelector("[data-cycle-day='0']") as HTMLElement;
+    expect(day).toHaveTextContent("第 1 天 · 2 个任务");
+    expect(day).toHaveTextContent("晨跑");
+    expect(day).toHaveTextContent("开会");
+    expect(container.querySelector("[data-cycle-preview]")).toHaveTextContent(
+      "晨跑 + 开会",
+    );
+    expect(
+      container.querySelector("[data-cycle-submit]"),
+    ).not.toBeDisabled();
   });
 
   it("deletes a cycle member with the normal hint and removes it from tomorrow", async () => {
