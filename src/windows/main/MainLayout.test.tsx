@@ -61,6 +61,17 @@ describe("MainLayout", () => {
     );
   });
 
+  it("keeps the primary green treatment on the active nav item", () => {
+    const { container } = render(<MainLayout />);
+
+    const active = container.querySelector(
+      '[data-nav-item="today"]',
+    ) as HTMLElement;
+    expect(active).toHaveClass("bg-[var(--state-selected)]");
+    expect(active).toHaveClass("text-[var(--color-voluntary)]");
+    expect(active).toHaveClass("before:bg-[var(--color-voluntary)]");
+  });
+
   it("shows a red dot on settings when an update is available", () => {
     useUpdateStore.setState({
       available: { version: "0.1.1", notes: null },
