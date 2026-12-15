@@ -1197,7 +1197,7 @@ describe("Manage", () => {
       container.querySelector("[data-cycle-add-new='1']") as Element,
     );
     expect(container.querySelector("[data-cycle-error]")).toHaveTextContent(
-      "动作名称不能重复",
+      "任务名称不能重复",
     );
     expect(submit).toBeDisabled();
   });
