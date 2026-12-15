@@ -146,14 +146,17 @@ cycleVersionAt(schedule: CycleSchedule, date: string): CycleScheduleVersion | nu
 cycleDayIndex(schedule: CycleSchedule, date: string): number
 cycleTasksOn(schedule: CycleSchedule, date: string): string[]
 buildCycleIndex(types: readonly TaskType[]): CycleIndex
-validateCyclePlanInput(input: CyclePlanInput): CyclePlanError | null
+createCycleSchedule(anchor: string, days: string[][]): CycleSchedule
+validateCycleDays(
+  days: { taskId: string | null; name: string }[][],
+  tasks: ReadonlyMap<string, { name: string }>,
+): CyclePlanError | null
 previewCycleSchedule(
   anchor: string,
   days: string[][],
-  labels: Map<string, string>,
   start: string,
   count: number,
-): { date: string; dayIndex: number; label: string }[]
+): { date: string; dayIndex: number; taskIds: string[] }[]
 nextCycleVersion(
   schedule: CycleSchedule,
   days: string[][],

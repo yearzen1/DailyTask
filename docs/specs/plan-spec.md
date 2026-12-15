@@ -1,6 +1,6 @@
 # 计划规格（PlanSpec）与循环类型
 
-> 类型：规格
+> 类型：参考
 > 状态：已实现
 > 适用版本：未发布
 > 相关：../reference/tasks-and-intervals.md、../reference/domain-functions.md、../how-to/manage-tasks.md
@@ -121,7 +121,7 @@ interface TaskType {
 ### 编辑
 
 - 在循环类型组头菜单点「编辑循环」（或组头上的循环标记）打开同一个按天编辑器，初始值取最新版本的真实日安排（过滤已不存在的任务 id）。
-- 保存时生成新版本，`effectiveFrom = today + 1`（明天起生效）：
+- 保存时生成新版本，`effectiveFrom = max(today + 1, anchor)`（一般即明天起生效；循环还没开始时为 `anchor`）：
   - 若已有同 `effectiveFrom` 的版本则原地替换，否则追加；
   - `anchor` 保持不变；预览按 `anchor` 计算每天实际是第几天；
   - 历史日期与今天继续用旧版本；不修改任何任务区间、不改历史打卡。
