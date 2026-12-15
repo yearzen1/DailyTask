@@ -85,6 +85,13 @@ function columnWidths(container: HTMLElement): string[] {
   );
 }
 
+function openNewTypeMenu(container: HTMLElement): Element {
+  fireEvent.click(container.querySelector("[data-manage-new-type]") as Element);
+  const menu = container.querySelector("[data-manage-type-menu]") as Element;
+  expect(menu).toBeInTheDocument();
+  return menu;
+}
+
 function type(
   id: string,
   name: string | null,
@@ -614,10 +621,13 @@ describe("Manage", () => {
     );
   });
 
-  it("creates a top-level type from the header button", () => {
+  it("creates a top-level type from the header type menu", () => {
     const { container } = render(<Manage />);
 
-    fireEvent.click(container.querySelector("[data-manage-new-type]") as Element);
+    const menu = openNewTypeMenu(container);
+    fireEvent.click(
+      menu.querySelector("[data-manage-new-type-option]") as Element,
+    );
     expect(screen.getByRole("dialog", { name: "新建类型" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("类型名称"), {
@@ -628,6 +638,17 @@ describe("Manage", () => {
     expect(createType).toHaveBeenCalledWith(
       expect.objectContaining({ name: "睡眠", parentId: null }),
     );
+  });
+
+  it("closes the header type menu with Escape", () => {
+    const { container } = render(<Manage />);
+
+    openNewTypeMenu(container);
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(
+      container.querySelector("[data-manage-type-menu]"),
+    ).not.toBeInTheDocument();
   });
 
   it("opens the group menu to edit a type", () => {
@@ -984,8 +1005,9 @@ describe("Manage", () => {
     useTasksStore.setState({ create: uniqueCreate, assignType: cycleAssign });
 
     const { container } = render(<Manage />);
+    const typeMenu = openNewTypeMenu(container);
     fireEvent.click(
-      container.querySelector("[data-manage-new-cycle]") as Element,
+      typeMenu.querySelector("[data-manage-new-cycle]") as Element,
     );
     expect(
       screen.getByRole("dialog", { name: "新建循环类型" }),
@@ -1090,10 +1112,10 @@ describe("Manage", () => {
       '[data-cycle-badge="fitness"]',
     ) as Element;
     expect(badge).toHaveTextContent("第 1/2 天 · 深蹲");
-    expect(badge).toHaveTextContent("循环 · 2 天");
+    expect(badge).not.toHaveTextContent("循环 · 2 天");
     expect(
       container.querySelector('[data-cycle-edit="fitness"]'),
-    ).toHaveTextContent("编辑循环");
+    ).not.toBeInTheDocument();
     fireEvent.click(badge);
 
     expect(
@@ -1165,8 +1187,9 @@ describe("Manage", () => {
 
   it("validates duplicate names and allows rest days in the cycle editor", () => {
     const { container } = render(<Manage />);
+    const typeMenu = openNewTypeMenu(container);
     fireEvent.click(
-      container.querySelector("[data-manage-new-cycle]") as Element,
+      typeMenu.querySelector("[data-manage-new-cycle]") as Element,
     );
     const submit = container.querySelector(
       "[data-cycle-submit]",
@@ -1208,8 +1231,9 @@ describe("Manage", () => {
 
   it("adds multiple existing tasks to one day at once", () => {
     const { container } = render(<Manage />);
+    const typeMenu = openNewTypeMenu(container);
     fireEvent.click(
-      container.querySelector("[data-manage-new-cycle]") as Element,
+      typeMenu.querySelector("[data-manage-new-cycle]") as Element,
     );
     fireEvent.change(container.querySelector("[data-cycle-name]") as Element, {
       target: { value: "健身" },

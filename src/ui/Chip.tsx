@@ -28,7 +28,7 @@ const VARIANT_CLASS: Record<ChipVariant, string> = {
 const BASE_CLASS =
   "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] font-semibold leading-none";
 const SIZE_CLASS = {
-  md: "h-[18px] px-[7px] text-[11px]",
+  md: "h-5 px-2 text-xs",
   sm: "h-4 px-[6px] text-[10px]",
 } as const;
 

@@ -53,7 +53,7 @@ export function MenuHeading({
     <div className="flex items-start gap-1 px-1 pb-1">
       <p
         className={clsx(
-          "m-0 min-w-0 flex-1 text-[11px] text-[var(--color-text-muted)]",
+          "m-0 min-w-0 flex-1 text-xs text-[var(--color-text-tertiary)]",
           wrap ? "wrap-anywhere" : "truncate",
           className,
         )}

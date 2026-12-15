@@ -119,7 +119,10 @@ export default function Todos() {
           </p>
         </section>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+        <section
+          data-todo-list
+          className={`${CARD} flex min-h-0 flex-1 flex-col overflow-y-auto p-2`}
+        >
           {open
             .filter((group) => group.items.length > 0)
             .map((group) => (
@@ -132,16 +135,22 @@ export default function Todos() {
             ))}
 
           {done && done.items.length > 0 ? (
-            <section data-todo-group="done">
+            <section
+              data-todo-group="done"
+              className="flex flex-col"
+            >
               <button
                 type="button"
                 data-done-toggle
                 aria-expanded={doneOpen}
                 onClick={() => setDoneOpen((current) => !current)}
-                className="flex h-[34px] w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-xs font-semibold text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+                className="flex h-[34px] w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-xs font-semibold text-[var(--color-text-tertiary)] hover:bg-[var(--state-hover)]"
               >
-                <span className="w-2 text-[9px]">{doneOpen ? "▾" : "▸"}</span>
+                <span aria-hidden="true" className="w-2 shrink-0">
+                  {doneOpen ? "▾" : "▸"}
+                </span>
                 <i
+                  aria-hidden="true"
                   className="h-3 w-[3px] rounded-[2px]"
                   style={{ background: GROUP_META.done.color }}
                 />
@@ -150,21 +159,19 @@ export default function Todos() {
                   {done.items.length}
                 </span>
               </button>
-              {doneOpen ? (
-                <div className={`${CARD} p-2`}>
-                  {done.items.map((item) => (
+              {doneOpen
+                ? done.items.map((item) => (
                     <TodoRow
                       key={item.todo.id}
                       item={item}
                       today={data.today}
                       onContextMenu={openMenu}
                     />
-                  ))}
-                </div>
-              ) : null}
+                  ))
+                : null}
             </section>
           ) : null}
-        </div>
+        </section>
       )}
 
       {menu ? (
@@ -185,7 +192,7 @@ export default function Todos() {
             <MenuHeading onClose={() => setMenu(null)}>
               {menu.todo.title}
             </MenuHeading>
-            <label className="flex items-center gap-1.5 px-1 text-[11px] text-[var(--color-text-muted)]">
+            <label className="flex items-center gap-1.5 px-1 text-xs text-[var(--color-text-muted)]">
               {t("todos.menu.date")}
               <DateField
                 data-menu-date
@@ -194,7 +201,7 @@ export default function Todos() {
                 onChange={(next) => setDueDraft(next ?? "")}
                 aria-label={t("todos.menu.date")}
                 align="right"
-                className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-[11px] text-[var(--color-text)]"
+                className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-xs text-[var(--color-text)]"
               />
             </label>
             <div className="mt-1.5 flex justify-end gap-1">
@@ -202,7 +209,7 @@ export default function Todos() {
                 type="button"
                 data-menu-clear
                 onClick={() => saveDueDate(null)}
-                className="rounded-[var(--radius-control)] px-2 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+                className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
               >
                 {t("todos.menu.clear")}
               </button>
@@ -210,7 +217,7 @@ export default function Todos() {
                 type="button"
                 data-menu-save
                 onClick={() => saveDueDate(dueDraft || null)}
-                className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2 py-1 text-[11px] font-semibold text-white"
+                className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)]"
               >
                 {t("todos.menu.save")}
               </button>
@@ -225,7 +232,7 @@ export default function Todos() {
                 await remove(menu.todo.id, confirmation);
                 setMenu(null);
               }}
-              className="mt-1 w-full rounded-[var(--radius-control)] px-2 py-1 text-left text-[11px] text-[var(--color-missed)] hover:bg-[var(--state-hover)]"
+              className="mt-1 w-full rounded-[var(--radius-control)] px-2 py-1 text-left text-xs text-[var(--color-missed)] hover:bg-[var(--state-hover)]"
             >
               {t("todos.menu.delete")}
             </ConfirmDeleteButton>
@@ -290,13 +297,13 @@ function TodoForm() {
         onChange={(next) => setTodoDraft({ dueDate: next ?? "" })}
         aria-label={t("todos.dueLabel")}
         allowClear
-        className="w-[132px] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] text-[var(--color-text)]"
+        className="w-[132px] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-xs text-[var(--color-text)]"
       />
       <button
         type="submit"
         data-todo-add
         disabled={!canSubmit}
-        className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+        className="h-8 shrink-0 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
       >
         {t("todos.add")}
       </button>
@@ -319,11 +326,15 @@ function TodoSection({
   return (
     <section
       data-todo-group={group.key}
-      className={`${CARD} p-2`}
+      className="flex flex-col border-b border-[var(--color-divider)] pb-1 last:border-b-0"
       aria-label={t(meta.labelKey)}
     >
-      <div className="flex h-[34px] items-center gap-2 px-2 text-xs font-semibold text-[var(--color-text-muted)]">
-        <i className="h-3 w-[3px] rounded-[2px]" style={{ background: meta.color }} />
+      <div className="flex h-[34px] items-center gap-2 px-2 text-xs font-semibold text-[var(--color-text-tertiary)]">
+        <i
+          aria-hidden="true"
+          className="h-3 w-[3px] rounded-[2px]"
+          style={{ background: meta.color }}
+        />
         {t(meta.labelKey)}
         <span className="ml-auto font-normal tabular-nums">
           {group.items.length}

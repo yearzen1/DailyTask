@@ -330,7 +330,7 @@ export function DateField({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-px text-center text-[10px] text-[var(--color-text-muted)]">
+      <div className="grid grid-cols-7 gap-px text-center text-xs text-[var(--color-text-tertiary)]">
         {weekDays.map((day, index) => (
           <span key={`${day}-${index}`} className="py-0.5">
             {day}
@@ -352,7 +352,7 @@ export function DateField({
               disabled={isDisabledDay(date)}
               aria-pressed={selected}
               onClick={() => pick(date)}
-              className={`grid h-7 place-items-center rounded-[var(--radius-control)] text-[11px] tabular-nums ${
+              className={`grid h-7 place-items-center rounded-[var(--radius-control)] text-xs tabular-nums ${
                 selected
                   ? "bg-[var(--color-voluntary)] font-semibold text-white"
                   : isToday

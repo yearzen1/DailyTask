@@ -446,7 +446,7 @@ function TaskGroup({
         {cycleDay ? (
           <span
             data-cycle-day-badge
-            className="shrink-0 rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_30%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_8%,var(--color-surface))] px-1.5 py-px text-[11px] font-semibold text-[var(--color-voluntary)]"
+            className="shrink-0 whitespace-nowrap text-xs font-normal text-[var(--color-text-tertiary)]"
           >
             ↻ {cycleDay}
           </span>

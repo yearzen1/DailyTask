@@ -66,6 +66,10 @@ describe("Todos", () => {
   it("renders overdue, today, this week and later in order", () => {
     const { container } = render(<Todos />);
 
+    const list = container.querySelector("[data-todo-list]");
+    expect(list).toBeInTheDocument();
+    expect(list?.querySelectorAll("[data-todo-group]")).toHaveLength(5);
+
     const groups = Array.from(
       container.querySelectorAll("[data-todo-group]"),
     ).map((element) => element.getAttribute("data-todo-group"));

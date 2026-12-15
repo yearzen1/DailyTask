@@ -254,9 +254,9 @@ export function MainLayout() {
                   onKeyDown={(event) => handleKeyDown(event, view)}
                   className={`relative ${
                     active
-                      ? "bg-[var(--state-selected)] font-semibold text-[var(--color-voluntary)] before:absolute before:-left-1.5 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-[2px] before:bg-[var(--color-voluntary)]"
-                      : "text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
-                  } flex h-9 w-full touch-none cursor-default items-center gap-2 rounded-[var(--radius-control)] px-2 text-left ${
+                      ? "bg-[var(--state-active)] font-semibold text-[var(--color-text)]"
+                      : "text-[var(--color-text-tertiary)] hover:bg-[var(--state-hover)] hover:text-[var(--color-text)]"
+                  } flex h-9 w-full touch-none cursor-default items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-sm ${
                     draggingThis
                       ? "cursor-grabbing opacity-50"
                       : grabCursor === view

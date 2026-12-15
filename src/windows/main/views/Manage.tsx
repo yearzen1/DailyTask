@@ -168,6 +168,8 @@ export default function Manage() {
 
   const [creating, setCreating] = useState<"single" | "cycle" | null>(null);
   const [editingCycle, setEditingCycle] = useState<TaskType | null>(null);
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const typeMenuRef = useRef<HTMLDivElement | null>(null);
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>(null);
   const [assignTarget, setAssignTarget] = useState<TaskType | null>(null);
   const [moveOutTarget, setMoveOutTarget] = useState<TaskType | null>(null);
@@ -208,6 +210,28 @@ export default function Manage() {
   useEffect(() => {
     setWidths(sanitizeManageColumnWidths(storedWidths));
   }, [storedWidths]);
+
+  useEffect(() => {
+    if (!typeMenuOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!typeMenuRef.current?.contains(event.target as Node)) {
+        setTypeMenuOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTypeMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [typeMenuOpen]);
 
   useEffect(() => {
     if (menu === null) {
@@ -504,31 +528,56 @@ export default function Manage() {
         <span className="text-sm text-[var(--color-text-muted)]">
           {t("manage.count", { count: rows.length })}
         </span>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
             data-manage-new
             onClick={() => setCreating("single")}
-            className="rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-3 py-1 text-[11px] font-semibold text-white"
+            className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] hover:brightness-95 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           >
             ＋ {t("manage.new")}
           </button>
-          <button
-            type="button"
-            data-manage-new-cycle
-            onClick={() => setCreating("cycle")}
-            className="rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_45%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_7%,var(--color-surface))] px-3 py-1 text-[11px] font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_13%,var(--color-surface))]"
-          >
-            ↻ {t("manage.newCycle")}
-          </button>
-          <button
-            type="button"
-            data-manage-new-type
-            onClick={() => setTypeDialog({ mode: "create", parentId: null })}
-            className="rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--color-text)] hover:bg-[var(--state-hover)]"
-          >
-            ＋ {t("manage.newType")}
-          </button>
+          <div ref={typeMenuRef} className="relative">
+            <button
+              type="button"
+              data-manage-new-type
+              aria-haspopup="menu"
+              aria-expanded={typeMenuOpen}
+              onClick={() => setTypeMenuOpen((open) => !open)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+            >
+              ＋ {t("manage.newType")}
+              <span aria-hidden="true" className="text-xs">
+                ▾
+              </span>
+            </button>
+            {typeMenuOpen ? (
+              <MenuSurface
+                data-manage-type-menu
+                label={t("manage.newType")}
+                className="absolute right-0 top-[calc(100%+6px)] w-40"
+              >
+                <MenuItem
+                  data-manage-new-type-option
+                  onClick={() => {
+                    setTypeMenuOpen(false);
+                    setTypeDialog({ mode: "create", parentId: null });
+                  }}
+                >
+                  {t("manage.newType.plain")}
+                </MenuItem>
+                <MenuItem
+                  data-manage-new-cycle
+                  onClick={() => {
+                    setTypeMenuOpen(false);
+                    setCreating("cycle");
+                  }}
+                >
+                  {t("manage.newCycle")}
+                </MenuItem>
+              </MenuSurface>
+            ) : null}
+          </div>
         </div>
       </header>
 
@@ -648,7 +697,7 @@ export default function Manage() {
                     <span>{t("manage.status.disabled")}</span>
                     <span
                       data-group-count
-                      className="inline-flex h-4 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)]"
+                      className="inline-flex h-4 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-xs font-semibold tabular-nums text-[var(--color-text-muted)]"
                     >
                       {disabled.length}
                     </span>
@@ -970,51 +1019,31 @@ function TypeGroupHeaderRow({
           <span className="min-w-0 truncate">{name}</span>
           <span
             data-group-count
-            className="inline-flex h-4 shrink-0 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)]"
+            className="inline-flex h-4 shrink-0 items-center rounded-[var(--radius-pill)] bg-[var(--state-active)] px-1.5 text-xs font-semibold tabular-nums text-[var(--color-text-muted)]"
           >
             {group.count}
           </span>
           {cycle && cycleSummary ? (
-            <>
-              <button
-                type="button"
-                data-cycle-badge={group.type.id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onEditCycle?.();
-                }}
-                className="inline-flex h-5 max-w-[min(380px,42vw)] shrink-0 items-center gap-1 truncate rounded-[var(--radius-pill)] border border-[color-mix(in_srgb,var(--color-voluntary)_35%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_10%,var(--color-surface))] px-2 text-[11px] font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_16%,var(--color-surface))] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-                title={cycleSummary}
-              >
-                <span className="truncate">{cycleSummary}</span>
-                <span className="ml-0.5 shrink-0 rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--color-voluntary)_14%,transparent)] px-1.5 text-[10px] font-semibold">
-                  {t("manage.cycle.badge", {
-                    days:
-                      cycle.versions[cycle.versions.length - 1]?.days.length ??
-                      0,
-                  })}
-                </span>
-              </button>
-              <button
-                type="button"
-                data-cycle-edit={group.type.id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onEditCycle?.();
-                }}
-                className="shrink-0 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-voluntary)] underline-offset-2 hover:bg-[color-mix(in_srgb,var(--color-voluntary)_10%,transparent)] hover:underline focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-              >
-                {t("manage.cycle.editButton")}
-              </button>
-            </>
+            <button
+              type="button"
+              data-cycle-badge={group.type.id}
+              onClick={(event) => {
+                event.stopPropagation();
+                onEditCycle?.();
+              }}
+              title={t("manage.cycle.badgeHint")}
+              className="inline-flex min-w-0 max-w-[min(380px,42vw)] shrink-0 items-center truncate rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs font-normal text-[var(--color-text-tertiary)] hover:bg-[var(--state-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+            >
+              <span className="truncate">{cycleSummary}</span>
+            </button>
           ) : null}
           {drop === "inside" ? (
-            <span className="shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-voluntary)] px-1.5 py-px text-[10px] font-semibold text-white">
+            <span className="shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-green-solid)] px-2 py-0.5 text-xs font-semibold text-[var(--color-on-green)]">
               {t("types.dropInside")}
             </span>
           ) : null}
           {drop === "invalid" ? (
-            <span className="shrink-0 text-[10px] text-[var(--color-missed)]">
+            <span className="shrink-0 text-xs text-[var(--color-missed)]">
               {t("types.dropInvalid")}
             </span>
           ) : null}
@@ -1137,7 +1166,7 @@ function CreatePlanDialog({
       >
         <h2 className="m-0 text-sm font-semibold">{t("manage.newTitle")}</h2>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.field.name")}
           <input
             autoFocus
@@ -1149,7 +1178,7 @@ function CreatePlanDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.field.category")}
           <TaskTypePicker
             value={typeId}
@@ -1159,7 +1188,7 @@ function CreatePlanDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.field.start")}
           <DateField
             data-new-start
@@ -1170,7 +1199,7 @@ function CreatePlanDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.field.end")}
           <DateField
             data-new-end
@@ -1187,7 +1216,7 @@ function CreatePlanDialog({
         {visibleError ? (
           <p
             data-new-error
-            className="m-0 text-[11px] text-[var(--color-missed)]"
+            className="m-0 text-xs text-[var(--color-missed)]"
           >
             {t(PLAN_ERROR_KEY[visibleError])}
           </p>
@@ -1195,7 +1224,7 @@ function CreatePlanDialog({
         {failed ? (
           <p
             data-new-failed
-            className="m-0 text-[11px] text-[var(--color-missed)]"
+            className="m-0 text-xs text-[var(--color-missed)]"
           >
             {t("manage.error.createFailed")}
           </p>
@@ -1212,7 +1241,7 @@ function CreatePlanDialog({
             type="button"
             data-new-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -1220,7 +1249,7 @@ function CreatePlanDialog({
             type="submit"
             data-new-submit
             disabled={!canSubmit}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t("manage.submit")}
           </button>
@@ -1542,38 +1571,30 @@ function CycleEditorDialog({
         }}
         className="relative z-10 flex max-h-[calc(100vh-48px)] w-[520px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-popover)]"
       >
-        <div className="flex shrink-0 items-start gap-3 border-b border-[var(--color-border)] px-4 py-3">
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--color-voluntary)_12%,transparent)] text-base font-semibold leading-none text-[var(--color-voluntary)]"
-          >
-            ↻
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center gap-2">
-              <h2 className="m-0 text-sm font-semibold">
-                {t(
-                  mode === "create"
-                    ? "manage.cycle.createTitle"
-                    : "manage.cycle.editTitle",
-                )}
-              </h2>
-              {mode === "edit" && type ? (
-                <span className="rounded-[var(--radius-pill)] bg-[var(--color-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
-                  {typeDisplayName(type, t)}
-                </span>
-              ) : null}
-            </div>
-            <p className="m-0 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-              {t("manage.cycle.subtitle")}
-            </p>
+        <div className="flex shrink-0 flex-col gap-1 border-b border-[var(--color-border)] px-5 py-4">
+          <div className="flex items-baseline gap-2">
+            <h2 className="m-0 text-base font-semibold">
+              {t(
+                mode === "create"
+                  ? "manage.cycle.createTitle"
+                  : "manage.cycle.editTitle",
+              )}
+            </h2>
+            {mode === "edit" && type ? (
+              <span className="text-xs text-[var(--color-text-tertiary)]">
+                {typeDisplayName(type, t)}
+              </span>
+            ) : null}
           </div>
+          <p className="m-0 text-xs leading-relaxed text-[var(--color-text-tertiary)]">
+            {t("manage.cycle.subtitle")}
+          </p>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
           {mode === "create" ? (
             <div className="flex flex-col gap-3">
-              <label className="flex flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+              <label className="flex flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
                 {t("manage.cycle.typeName")}
                 <input
                   autoFocus
@@ -1589,7 +1610,7 @@ function CycleEditorDialog({
               </label>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
                   {t("types.field.parent")}
                   <select
                     data-cycle-parent
@@ -1606,7 +1627,7 @@ function CycleEditorDialog({
                   </select>
                 </label>
 
-                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
                   {t("manage.cycle.start")}
                   <DateField
                     data-cycle-start
@@ -1621,11 +1642,8 @@ function CycleEditorDialog({
           ) : (
             <p
               data-cycle-effective
-              className="m-0 flex items-center gap-2 rounded-[var(--radius-control)] border border-[color-mix(in_srgb,var(--color-voluntary)_28%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_7%,transparent)] px-3 py-2 text-xs tabular-nums leading-relaxed text-[var(--color-text-secondary)]"
+              className="m-0 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-3 py-2 text-xs tabular-nums leading-relaxed text-[var(--color-text-secondary)]"
             >
-              <span aria-hidden="true" className="text-[var(--color-voluntary)]">
-                ⏱
-              </span>
               {t(
                 effective === tomorrow
                   ? "manage.cycle.effectiveFrom"
@@ -1635,7 +1653,7 @@ function CycleEditorDialog({
             </p>
           )}
 
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             {days.map((day, dayIndex) => {
               const selectedToday = new Set(
                 day
@@ -1659,17 +1677,11 @@ function CycleEditorDialog({
                 >
                   <div className="flex items-center gap-2">
                     <span
-                      aria-hidden="true"
-                      className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--color-surface-2)] text-[11px] font-semibold tabular-nums text-[var(--color-text-secondary)]"
-                    >
-                      {dayIndex + 1}
-                    </span>
-                    <span
                       data-cycle-rest={day.length === 0 ? dayIndex : undefined}
                       className={clsx(
                         "text-xs font-semibold",
                         day.length === 0
-                          ? "text-[var(--color-text-muted)]"
+                          ? "text-[var(--color-text-tertiary)]"
                           : "text-[var(--color-text)]",
                       )}
                       title={day.length === 0 ? t("manage.cycle.restHint") : undefined}
@@ -1729,12 +1741,8 @@ function CycleEditorDialog({
                         <div
                           key={item.key}
                           data-cycle-action={item.taskId ?? item.key}
-                          className="flex min-h-[32px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-2)] pl-2.5 pr-1"
+                          className="flex min-h-[32px] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] pl-3 pr-1"
                         >
-                          <i
-                            aria-hidden="true"
-                            className="size-1.5 shrink-0 rounded-full bg-[var(--color-voluntary)]"
-                          />
                           {item.taskId !== null ? (
                             <span className="min-w-0 flex-1 wrap-anywhere py-1 text-xs font-medium">
                               {taskById.get(item.taskId)?.name ?? item.name}
@@ -1773,7 +1781,7 @@ function CycleEditorDialog({
                         current === dayIndex ? null : dayIndex,
                       )
                     }
-                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-[color-mix(in_srgb,var(--color-voluntary)_45%,var(--color-border))] bg-transparent text-xs font-semibold text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_8%,transparent)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-[var(--color-border)] bg-transparent text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-voluntary)] hover:text-[var(--color-voluntary)] hover:bg-[color-mix(in_srgb,var(--color-voluntary)_6%,transparent)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                   >
                     {t("manage.cycle.addTask")}
                   </button>
@@ -1781,14 +1789,14 @@ function CycleEditorDialog({
                   {addingDay === dayIndex ? (
                     <div
                       data-cycle-add-panel={dayIndex}
-                      className="flex flex-col gap-2.5 rounded-[var(--radius-card)] border border-[color-mix(in_srgb,var(--color-voluntary)_32%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-voluntary)_5%,var(--color-surface-2))] p-2.5"
+                      className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] p-3"
                     >
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                        <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
                           {t("manage.cycle.pickExisting")}
                         </span>
                         {options.length === 0 ? (
-                          <span className="text-[11px] text-[var(--color-text-muted)]">
+                          <span className="text-xs text-[var(--color-text-muted)]">
                             {t("manage.cycle.existingNone")}
                           </span>
                         ) : (
@@ -1819,7 +1827,7 @@ function CycleEditorDialog({
                           data-cycle-add-selected={dayIndex}
                           disabled={selectedForDay.length === 0}
                           onClick={() => addSelectedExisting(dayIndex)}
-                          className="self-start rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-on-green)] disabled:opacity-40"
+                          className="self-start rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-2.5 py-1 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
                         >
                           {t("manage.cycle.addSelected", {
                             count: selectedForDay.length,
@@ -1828,7 +1836,7 @@ function CycleEditorDialog({
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                        <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
                           {t("manage.cycle.newTask")}
                         </span>
                         <div className="flex items-center gap-1.5">
@@ -1856,7 +1864,7 @@ function CycleEditorDialog({
                             data-cycle-add-new={dayIndex}
                             disabled={(newInputs[dayIndex] ?? "").trim() === ""}
                             onClick={() => addNewAction(dayIndex)}
-                            className="h-7 shrink-0 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-40"
+                            className="h-7 shrink-0 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-40"
                           >
                             {t("manage.cycle.addAction")}
                           </button>
@@ -1874,7 +1882,7 @@ function CycleEditorDialog({
                 data-cycle-add-day
                 disabled={days.length >= MAX_CYCLE_DAYS}
                 onClick={addDay}
-                className="rounded-[var(--radius-control)] px-2 py-1 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-30"
+                className="rounded-[var(--radius-control)] px-2 py-1 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)] disabled:opacity-30"
               >
                 {t("manage.cycle.addDay")}
               </button>
@@ -1898,7 +1906,7 @@ function CycleEditorDialog({
                     key={day.date}
                     data-cycle-preview-day={day.date}
                     className={clsx(
-                      "flex items-start gap-1.5 text-[11px] leading-relaxed",
+                      "flex items-start gap-1.5 text-xs leading-relaxed",
                       names.length === 0
                         ? "text-[var(--color-text-muted)]"
                         : index === 0
@@ -1925,11 +1933,11 @@ function CycleEditorDialog({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+        <div className="flex shrink-0 items-center gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3">
           {visibleError ? (
             <p
               data-cycle-error
-              className="m-0 mr-auto min-w-0 rounded-[var(--radius-control)] bg-[color-mix(in_srgb,var(--color-missed)_8%,transparent)] px-2 py-1 text-[11px] leading-tight text-[var(--color-missed)]"
+              className="m-0 mr-auto min-w-0 text-xs leading-tight text-[var(--color-missed)]"
             >
               {visibleError}
             </p>
@@ -1940,7 +1948,7 @@ function CycleEditorDialog({
             type="button"
             data-cycle-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -1948,7 +1956,7 @@ function CycleEditorDialog({
             type="submit"
             data-cycle-submit
             disabled={!canSubmit}
-            className="rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 py-1 text-[11px] font-semibold text-[var(--color-on-green)] disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t(mode === "edit" ? "manage.save" : "manage.submit")}
           </button>
@@ -1972,7 +1980,7 @@ function EveryDaysField({
   const t = useT();
 
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+    <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--color-text-muted)]">
       {t("manage.field.everyDays")}
       <input
         type="number"
@@ -2102,7 +2110,7 @@ function EditTaskDialog({
           {t("manage.editTitle", { name: task.name })}
         </h2>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.field.name")}
           <input
             autoFocus
@@ -2116,7 +2124,7 @@ function EditTaskDialog({
           </span>
         </label>
 
-        <label className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
           <input
             type="checkbox"
             data-edit-name-typo
@@ -2126,7 +2134,7 @@ function EditTaskDialog({
           {t("manage.nameHistory.typo")}
         </label>
 
-        <div className="text-[11px] text-[var(--color-text-muted)]">
+        <div className="text-xs text-[var(--color-text-muted)]">
           <p className="m-0 mb-1">{t("manage.nameHistory")}</p>
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0 tabular-nums">
             {periods.map((period) => (
@@ -2146,12 +2154,12 @@ function EditTaskDialog({
         {sourceIsCycle ? (
           <p
             data-edit-cycle-type={sourceTypeId}
-            className="m-0 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+            className="m-0 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
           >
             {t("manage.field.category")}：{sourceType ? typeDisplayName(sourceType, t) : sourceTypeId}
           </p>
         ) : (
-          <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
             {t("manage.field.category")}
             <TaskTypePicker
               value={typeId}
@@ -2163,7 +2171,7 @@ function EditTaskDialog({
         )}
 
         {sorted.length > 1 ? (
-          <div className="text-[11px] text-[var(--color-text-muted)]">
+          <div className="text-xs text-[var(--color-text-muted)]">
             <p className="m-0 mb-1">{t("manage.history")}</p>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0 tabular-nums">
               {sorted.slice(0, -1).map((interval) => (
@@ -2179,7 +2187,7 @@ function EditTaskDialog({
         ) : null}
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex min-w-0 flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--color-text-muted)]">
             {t("manage.field.start")}
             <DateField
               data-edit-start
@@ -2189,7 +2197,7 @@ function EditTaskDialog({
               className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)]"
             />
           </label>
-          <label className="flex min-w-0 flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--color-text-muted)]">
             {t("manage.field.end")}
             <DateField
               data-edit-end
@@ -2212,7 +2220,7 @@ function EditTaskDialog({
           />
         ) : null}
 
-        <label className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
           <input
             type="checkbox"
             data-edit-open
@@ -2231,7 +2239,7 @@ function EditTaskDialog({
         {error ? (
           <p
             data-edit-error
-            className="m-0 text-[11px] text-[var(--color-missed)]"
+            className="m-0 text-xs text-[var(--color-missed)]"
           >
             {t(INTERVAL_ERROR_KEY[error])}
           </p>
@@ -2242,7 +2250,7 @@ function EditTaskDialog({
             type="button"
             data-edit-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -2250,7 +2258,7 @@ function EditTaskDialog({
             type="submit"
             data-edit-submit
             disabled={!canSubmit}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t("manage.save")}
           </button>
@@ -2352,7 +2360,7 @@ function IntervalDialog({
           })}
         </h2>
 
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("manage.effectiveDate")}
           <DateField
             data-interval-date
@@ -2372,13 +2380,13 @@ function IntervalDialog({
           />
         ) : null}
 
-        <p className="m-0 text-[11px] text-[var(--color-text-muted)]">
+        <p className="m-0 text-xs text-[var(--color-text-muted)]">
           {t(mode === "stop" ? "manage.stopHint" : "manage.resumeHint")}
         </p>
         {!valid || error ? (
           <p
             data-interval-error
-            className="m-0 text-[11px] text-[var(--color-missed)]"
+            className="m-0 text-xs text-[var(--color-missed)]"
           >
             {error ?? t("manage.dateInvalid")}
           </p>
@@ -2389,7 +2397,7 @@ function IntervalDialog({
             type="button"
             data-interval-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -2397,7 +2405,7 @@ function IntervalDialog({
             type="submit"
             data-interval-submit
             disabled={!valid}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t(
               mode === "stop" ? "manage.confirmStop" : "manage.confirmResume",
@@ -2539,7 +2547,7 @@ function ManageTableRow({
               type="button"
               data-manage-action={row.canStop ? "stop" : "resume"}
               onClick={() => setDialog(row.canStop ? "stop" : "resume")}
-              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
+              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
             >
               {t(row.canStop ? "manage.stop" : "manage.resume")}
             </button>
@@ -2548,7 +2556,7 @@ function ManageTableRow({
             type="button"
             data-manage-action="edit"
             onClick={() => setDialog("edit")}
-            className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
+            className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-active)]"
           >
             {t("manage.edit")}
           </button>
@@ -2564,7 +2572,7 @@ function ManageTableRow({
                 today,
               )
             }
-            className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] hover:text-[var(--color-missed)]"
+            className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)] hover:text-[var(--color-missed)]"
           >
             {t("manage.delete")}
           </ConfirmDeleteButton>
@@ -2691,7 +2699,7 @@ function TypeDialog({
           })}
         </h2>
 
-        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("types.field.name")}
           <input
             autoFocus
@@ -2707,7 +2715,7 @@ function TypeDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("types.field.parent")}
           <select
             data-type-parent
@@ -2725,7 +2733,7 @@ function TypeDialog({
         </label>
 
         <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-1 p-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          <legend className="mb-1 p-0 text-xs text-[var(--color-text-muted)]">
             {t("types.field.color")}
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -2733,7 +2741,7 @@ function TypeDialog({
               <label
                 key={option}
                 className={clsx(
-                  "flex cursor-pointer items-center gap-1 rounded-[var(--radius-pill)] border px-2 py-0.5 text-[var(--text-2xs)]",
+                  "flex cursor-pointer items-center gap-1 rounded-[var(--radius-pill)] border px-2 py-0.5 text-xs",
                   color === option
                     ? "border-[var(--color-border-strong)] bg-[var(--state-active)] font-semibold"
                     : "border-[var(--color-border)]",
@@ -2762,7 +2770,7 @@ function TypeDialog({
         {error ? (
           <p
             data-type-error
-            className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]"
+            className="m-0 text-xs text-[var(--color-missed)]"
           >
             {error}
           </p>
@@ -2773,7 +2781,7 @@ function TypeDialog({
             type="button"
             data-type-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -2781,7 +2789,7 @@ function TypeDialog({
             type="submit"
             data-type-submit
             disabled={!canSubmit || pending}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t(mode === "create" ? "types.submit" : "types.save")}
           </button>
@@ -2897,11 +2905,11 @@ function MoveTasksDialog({
         <h2 className="m-0 text-sm font-semibold">
           {t("types.moveOutTitle", { name: typeDisplayName(source, t) })}
         </h2>
-        <p className="m-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <p className="m-0 text-xs text-[var(--color-text-muted)]">
           {t("types.moveOutHint")}
         </p>
 
-        <div className="flex items-center gap-2 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
           <span>{t("manage.group.directTasks")}</span>
           <span className="tabular-nums">{directTasks.length}</span>
           {directTasks.length > 0 ? (
@@ -2920,7 +2928,7 @@ function MoveTasksDialog({
         </div>
 
         {directTasks.length === 0 ? (
-          <p className="m-0 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+          <p className="m-0 py-1 text-xs text-[var(--color-text-muted)]">
             {t("types.detailEmpty")}
           </p>
         ) : (
@@ -2946,7 +2954,7 @@ function MoveTasksDialog({
                     {task.name}
                   </span>
                   {isRetired(task, today) ? (
-                    <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
+                    <span className="shrink-0 text-xs text-[var(--color-text-muted)]">
                       {t("manage.status.disabled")}
                     </span>
                   ) : null}
@@ -2956,7 +2964,7 @@ function MoveTasksDialog({
           </ul>
         )}
 
-        <label className="flex flex-col gap-1 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <label className="flex flex-col gap-1 text-xs text-[var(--color-text-muted)]">
           {t("types.field.targetType")}
           <TaskTypePicker
             value={targetId}
@@ -2969,26 +2977,26 @@ function MoveTasksDialog({
           />
         </label>
 
-        <div className="flex items-start gap-1 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] p-2 text-[var(--text-2xs)] leading-normal text-[var(--color-text-tertiary)]">
+        <div className="flex items-start gap-1 rounded-[var(--radius-control)] bg-[var(--color-surface-2)] p-2 text-xs leading-normal text-[var(--color-text-tertiary)]">
           <span aria-hidden="true">ⓘ</span>
           <span>{t("types.moveOutNote")}</span>
         </div>
 
         {error ? (
-          <p className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]">
+          <p className="m-0 text-xs text-[var(--color-missed)]">
             {error}
           </p>
         ) : null}
 
         <div className="flex items-center justify-end gap-2">
-          <span className="mr-auto text-[var(--text-2xs)] tabular-nums text-[var(--color-text-muted)]">
+          <span className="mr-auto text-xs tabular-nums text-[var(--color-text-muted)]">
             {t("types.selectedCount", { count: selected.size })}
           </span>
           <button
             type="button"
             data-move-out-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -2996,7 +3004,7 @@ function MoveTasksDialog({
             type="submit"
             data-move-out-submit
             disabled={selected.size === 0 || targetId === "" || pending}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t("types.moveOutSelected", { count: selected.size })}
           </button>
@@ -3124,7 +3132,7 @@ function AssignTasksDialog({
         <h2 className="m-0 text-sm font-semibold">
           {t("types.addTasksTitle", { name: typeDisplayName(target, t) })}
         </h2>
-        <p className="m-0 text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+        <p className="m-0 text-xs text-[var(--color-text-muted)]">
           {t("types.addTasksHint")} · {t("types.disabledHiddenHint")}
         </p>
 
@@ -3142,7 +3150,7 @@ function AssignTasksDialog({
             type="button"
             data-assign-toggle-all
             onClick={toggleAll}
-            className="shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
           >
             {allSelected ? t("types.clearAll") : t("types.selectAll")}
           </button>
@@ -3150,7 +3158,7 @@ function AssignTasksDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
           {filtered.length === 0 ? (
-            <p className="m-0 px-3 py-6 text-center text-[var(--text-2xs)] text-[var(--color-text-muted)]">
+            <p className="m-0 px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
               {t("types.noAvailableTasks")}
             </p>
           ) : (
@@ -3173,7 +3181,7 @@ function AssignTasksDialog({
                   <span className="min-w-0 flex-1 wrap-anywhere text-xs">
                     {task.name}
                   </span>
-                  <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
+                  <span className="shrink-0 text-xs text-[var(--color-text-muted)]">
                     {currentType}
                   </span>
                 </label>
@@ -3183,20 +3191,20 @@ function AssignTasksDialog({
         </div>
 
         {error ? (
-          <p className="m-0 text-[var(--text-2xs)] text-[var(--color-missed)]">
+          <p className="m-0 text-xs text-[var(--color-missed)]">
             {error}
           </p>
         ) : null}
 
         <div className="flex items-center justify-end gap-2">
-          <span className="mr-auto text-[var(--text-2xs)] tabular-nums text-[var(--color-text-muted)]">
+          <span className="mr-auto text-xs tabular-nums text-[var(--color-text-muted)]">
             {t("types.selectedCount", { count: selected.size })}
           </span>
           <button
             type="button"
             data-assign-cancel
             onClick={onClose}
-            className="rounded-[var(--radius-control)] px-2.5 py-1 text-[var(--text-2xs)] text-[var(--color-text-muted)] hover:bg-[var(--state-hover)]"
+            className="h-8 rounded-[var(--radius-control)] px-3 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--state-hover)]"
           >
             {t("manage.cancel")}
           </button>
@@ -3205,7 +3213,7 @@ function AssignTasksDialog({
             data-assign-submit
             disabled={selected.size === 0 || pending}
             onClick={() => void submit()}
-            className="rounded-[var(--radius-control)] bg-[var(--color-voluntary)] px-2.5 py-1 text-[var(--text-2xs)] font-semibold text-white disabled:opacity-40"
+            className="h-8 rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] disabled:opacity-40"
           >
             {t("types.addSelected", { count: selected.size })}
           </button>

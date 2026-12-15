@@ -12,7 +12,7 @@ import { useUpdateStore } from "../../../stores/updateStore";
 import { isDevBuild } from "../../../shared/env";
 import { setLocale } from "../../../shared/i18n";
 import { applyTheme } from "../../../ui/theme";
-import { Icon, type IconName } from "../../../ui/Icon";
+import { Icon } from "../../../ui/Icon";
 import { useT } from "../../../ui/useT";
 
 const CARD =
@@ -157,7 +157,7 @@ export default function Settings() {
         <div className="grid grid-cols-2 items-start gap-3">
           <div className="flex flex-col gap-3">
             <section data-settings-section="appearance" className={CARD}>
-              <CardHead icon="sun" title={t("settings.section.appearance")} />
+              <CardHead title={t("settings.section.appearance")} />
 
               <div className="mt-1 divide-y divide-[var(--color-divider)]">
                 <div className="py-2.5">
@@ -270,7 +270,7 @@ export default function Settings() {
             </section>
 
             <section data-settings-section="window" className={CARD}>
-              <CardHead icon="window" title={t("settings.section.window")} />
+              <CardHead title={t("settings.section.window")} />
 
               <div className="mt-1 divide-y divide-[var(--color-divider)]">
                 <SettingRow label={t("settings.alwaysOnTop")}>
@@ -310,10 +310,7 @@ export default function Settings() {
 
           <div className="flex flex-col gap-3">
             <section data-settings-section="behavior" className={CARD}>
-              <CardHead
-                icon="sliders"
-                title={t("settings.section.behavior")}
-              />
+              <CardHead title={t("settings.section.behavior")} />
 
               <div className="mt-1 divide-y divide-[var(--color-divider)]">
                 <SettingRow
@@ -362,7 +359,7 @@ export default function Settings() {
             </section>
 
             <section data-settings-section="data" className={CARD}>
-              <CardHead icon="database" title={t("settings.section.data")} />
+              <CardHead title={t("settings.section.data")} />
 
               <div className="mt-1 divide-y divide-[var(--color-divider)]">
                 <SettingRow
@@ -409,7 +406,6 @@ export default function Settings() {
 
             <section data-settings-section="update" className={CARD}>
               <CardHead
-                icon="refresh"
                 title={t("settings.section.update")}
                 badge={
                   updateInfo ? t("settings.updateBadge") : undefined
@@ -504,24 +500,19 @@ export default function Settings() {
 }
 
 function CardHead({
-  icon,
   title,
   badge,
 }: {
-  icon: IconName;
   title: string;
   badge?: string;
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="grid size-6 shrink-0 place-items-center rounded-[7px] bg-[var(--color-surface-2)] text-[var(--color-text-tertiary)]">
-        <Icon name={icon} className="size-3.5" />
-      </span>
       <h2 className="m-0 text-sm font-semibold text-[var(--color-text)]">
         {title}
       </h2>
       {badge ? (
-        <span className="ml-auto inline-flex h-5 shrink-0 items-center rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--color-warning)_13%,transparent)] px-2 text-[10px] font-semibold text-[var(--color-warning)]">
+        <span className="ml-auto inline-flex h-5 shrink-0 items-center rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--color-warning)_13%,transparent)] px-2 text-xs font-semibold text-[var(--color-warning)]">
           {badge}
         </span>
       ) : null}
