@@ -58,6 +58,8 @@
 - 待办标题过长或含换行时换行，不省略
 - 任务名过长或含换行时换行，不省略；行高随内容增长，内容在滚动区内展开
 - 悬停标题区：展开主窗、置顶、收起
+- 点击挂件窗口外的任意区域：展开态自动收起为胶囊；点右键菜单内部不触发，菜单打开时点外面会关闭菜单并同时收起挂件
+- 展开 / 收起过渡期间的挂件外点击在展开完成后补收一次，不会把已收起的挂件再展开
 - 胶囊右键：系统原生菜单，提供「展开挂件 / 隐藏挂件」
 - 无最小化按钮；隐藏挂件走托盘或胶囊右键，二者都销毁挂件窗口
 - 胶囊单击：**展开方向先落位再挂载展开内容，收起方向先换回胶囊再缩窗**；两个方向都只有胶囊经历 resize，不会出现展开内容被挤在 96×36 里的中间帧
@@ -151,6 +153,7 @@ export const Events = {
   settingsChanged: "settings:changed",
   widgetExpand: "widget:expand",
   widgetMenuAction: "widget:menu-action",
+  widgetAutoCollapse: "widget:auto-collapse",
 } as const;
 ```
 
@@ -164,6 +167,7 @@ export const Events = {
 | `widgetExpand` | `{ source }` | 挂件 | 主窗 |
 | `widgetMenuAction` | `{ seq, kind, id, action, status?, copied? }` | 菜单窗口（经 Rust） | 挂件 |
 | `widgetMenuOpen` | 菜单 payload（含 `seq`） | Rust | 菜单窗口 |
+| `widgetAutoCollapse` | 无 | Rust（全局鼠标点击） | 挂件 |
 
 规则：
 
