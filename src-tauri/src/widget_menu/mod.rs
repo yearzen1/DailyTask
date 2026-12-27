@@ -77,6 +77,14 @@ impl MenuService {
         }
     }
 
+    /// 菜单是否正显示：外部点击判定要豁免可见菜单窗口，隐藏的预热窗口不算。
+    pub fn is_showing(&self) -> bool {
+        self.session
+            .lock()
+            .map(|session| session.is_visible())
+            .unwrap_or(false)
+    }
+
     /// 回收：销毁窗口 + 清请求。
     pub fn recycle(&self) -> Result<(), String> {
         self.dispatch(Event::Recycle).map(|_| ())
@@ -255,6 +263,39 @@ mod tests {
             .lock()
             .expect("delivered lock")
             .is_empty());
+    }
+
+    #[test]
+    fn is_showing_tracks_only_a_presented_menu() {
+        let host = Arc::new(FakeHost::default());
+        let service = MenuService::new(host);
+        service.prewarm().expect("prewarm ok");
+        service.ready().expect("ready ok");
+        assert!(!service.is_showing());
+
+        service.open(request("跑步")).expect("open ok");
+        let seq = service
+            .ready()
+            .expect("ready ok")
+            .expect("request kept")
+            .seq;
+        assert!(!service.is_showing());
+
+        service
+            .place(
+                seq,
+                Rect {
+                    x: 1400.0,
+                    y: 380.0,
+                    width: 220.0,
+                    height: 244.0,
+                },
+            )
+            .expect("place ok");
+        assert!(service.is_showing());
+
+        service.dismiss().expect("dismiss ok");
+        assert!(!service.is_showing());
     }
 
     #[test]

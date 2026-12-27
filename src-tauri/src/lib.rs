@@ -8,6 +8,7 @@ use tauri::{
 };
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+mod widget_dismiss;
 mod widget_menu;
 
 use widget_menu::session::{Action, OpenRequest, Payload, Rect};
@@ -467,6 +468,7 @@ pub fn run() {
             let menu_service = Arc::new(MenuService::new(menu_host.clone()));
             menu_host.bind(&menu_service);
             app.manage(menu_service);
+            widget_dismiss::spawn_click_watcher(app.handle().clone());
 
             if let Some(icon) = app.default_window_icon().cloned() {
                 // dev 配置把 productName 改成 “DailyTask Dev”，托盘提示也随之区分。

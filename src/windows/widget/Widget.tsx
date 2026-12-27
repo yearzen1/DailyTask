@@ -12,7 +12,11 @@ import {
 
 import { nextCellState } from "../../domain/settle";
 import type { CellState } from "../../domain/types";
-import { emitWidgetExpand, onWidgetMenuAction } from "../../shared/events";
+import {
+  emitWidgetExpand,
+  onWidgetAutoCollapse,
+  onWidgetMenuAction,
+} from "../../shared/events";
 import { useCheckinsStore } from "../../stores/checkinsStore";
 import {
   useTodayData,
@@ -98,6 +102,8 @@ export function Widget() {
   const prewarmTimer = useRef<number | null>(null);
   const transitionTimer = useRef<number | null>(null);
   const transitioning = useRef(false);
+  const pendingCollapse = useRef(false);
+  const autoCollapseRef = useRef<() => void>(() => undefined);
 
   const recycleMenu = useCallback(() => {
     void destroyWidgetMenu().catch((error: unknown) => {
@@ -250,6 +256,7 @@ export function Widget() {
           transitionTimer.current = null;
           setFadingOut(null);
           transitioning.current = false;
+          flushPendingCollapse();
         }, transitionDuration(EXPAND_TRANSITION_MS));
       })
       .catch((error: unknown) => {
@@ -259,8 +266,54 @@ export function Widget() {
         setCollapsedGroups(new Set());
         schedulePrewarm();
         transitioning.current = false;
+        window.setTimeout(flushPendingCollapse, 0);
       });
   };
+
+  /** 展开过渡途中又点到挂件外：等过渡结束立即补收，不打断落位。 */
+  const flushPendingCollapse = () => {
+    if (!pendingCollapse.current) {
+      return;
+    }
+    pendingCollapse.current = false;
+    autoCollapseRef.current();
+  };
+
+  autoCollapseRef.current = () => {
+    if (collapsed || fadingOut === "panel") {
+      return;
+    }
+    if (transitioning.current) {
+      pendingCollapse.current = true;
+      return;
+    }
+    // 先让行内值输入框失焦提交，避免收起后丢掉未保存的编辑。
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      active.blur();
+    }
+    setCapsule(true);
+  };
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void onWidgetAutoCollapse(() => autoCollapseRef.current())
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+          return;
+        }
+        unlisten = fn;
+      })
+      .catch((error: unknown) => {
+        console.error("[widget] 监听外部点击失败", error);
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   /** 拖动结束后吸附到最近的左/右边缘。 */
   const snapCapsule = () => {

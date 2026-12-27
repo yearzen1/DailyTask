@@ -271,6 +271,11 @@ pub fn apply(session: &mut Session, event: Event) -> Transition {
 }
 
 impl Session {
+    /// 菜单窗口当前是否正显示在桌面上（隐藏预热窗口不算）。
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
     fn arm_idle(&mut self, effects: &mut Vec<Effect>) {
         self.idle_generation = self.idle_generation.wrapping_add(1);
         if self.presence != Presence::Gone {

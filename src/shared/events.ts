@@ -17,6 +17,7 @@ export const Events = {
   widgetExpand: "widget:expand",
   widgetMenuAction: "widget:menu-action",
   widgetMenuOpen: "widget-menu:open",
+  widgetAutoCollapse: "widget:auto-collapse",
 } as const;
 
 export type EventSource = "main" | "widget";
@@ -154,5 +155,12 @@ export function onWidgetMenuOpen(
 ): Promise<UnlistenFn> {
   return listen<WidgetMenuPayload>(Events.widgetMenuOpen, (event) => {
     handler(event.payload);
+  });
+}
+
+/** Rust 侧全局鼠标监听判定点到了挂件外，通知挂件自动收起。 */
+export function onWidgetAutoCollapse(handler: () => void): Promise<UnlistenFn> {
+  return listen(Events.widgetAutoCollapse, () => {
+    handler();
   });
 }
