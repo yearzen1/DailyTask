@@ -64,6 +64,11 @@ const menuActionApi = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }));
 
+const autoCollapseApi = vi.hoisted(() => ({
+  handler: null as null | (() => void),
+  unlisten: vi.fn(),
+}));
+
 const monitorApi = vi.hoisted(() => ({
   currentMonitor: vi.fn(async () => ({
     size: { width: 1920, height: 1080 },
@@ -108,6 +113,10 @@ vi.mock("../../shared/events", () => ({
       return menuActionApi.unlisten;
     },
   ),
+  onWidgetAutoCollapse: vi.fn(async (handler: () => void) => {
+    autoCollapseApi.handler = handler;
+    return autoCollapseApi.unlisten;
+  }),
 }));
 
 const NOW = new Date(2026, 10, 2, 9, 0, 0);
@@ -225,6 +234,8 @@ describe("Widget", () => {
     invokeMock.mockImplementation(async () => undefined);
     menuActionApi.handler = null;
     menuActionApi.unlisten.mockClear();
+    autoCollapseApi.handler = null;
+    autoCollapseApi.unlisten.mockClear();
     localStorage.removeItem(CAPSULE_STORAGE_KEY);
     localStorage.removeItem(CAPSULE_SIDE_KEY);
     useDayStore.setState({ now: null });
@@ -677,6 +688,100 @@ describe("Widget", () => {
     expect(
       screen.queryByRole("button", { name: "收起挂件" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("collapses when a click lands outside the widget", async () => {
+    render(<Widget />);
+    await act(async () => undefined);
+
+    await act(async () => {
+      autoCollapseApi.handler?.();
+    });
+
+    await finishCollapse();
+
+    expect(localStorage.getItem(CAPSULE_STORAGE_KEY)).toBe("1");
+    expect(lastPlacement()).toMatchObject({ width: 192, height: 72 });
+    expect(
+      screen.getByRole("button", { name: /展开挂件/ }),
+    ).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
+  });
+
+  it("ignores outside clicks while already in the capsule", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+    invokeMock.mockClear();
+
+    await act(async () => {
+      autoCollapseApi.handler?.();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "place_widget_hidden",
+      expect.anything(),
+    );
+    expect(
+      screen.getByRole("button", { name: /展开挂件/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("queues an outside click during the expand transition", async () => {
+    localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
+    render(<Widget />);
+    await act(async () => undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: /展开挂件/ }));
+    await act(async () => undefined);
+
+    await act(async () => {
+      autoCollapseApi.handler?.();
+    });
+    // 还在展开过渡里：不立刻打断，过渡结束后补收。
+    expect(lastPlacement()).toMatchObject({ width: 520, height: 720 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EXPAND_TRANSITION_MS);
+    });
+    await finishCollapse();
+
+    expect(localStorage.getItem(CAPSULE_STORAGE_KEY)).toBe("1");
+    expect(lastPlacement()).toMatchObject({ width: 192, height: 72 });
+    expect(
+      screen.getByRole("button", { name: /展开挂件/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("commits an inline value edit before collapsing on an outside click", async () => {
+    const setValue = vi.fn(async () => undefined);
+    useCheckinsStore.setState({
+      setValue,
+      byKey: new Map([
+        [checkinKey("t1", TODAY), { ...checkin("t1", "done"), value: "3 组" }],
+      ]),
+    });
+    render(<Widget />);
+    await act(async () => undefined);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "编辑 跑步 的记录值" }),
+    );
+    const input = screen.getByRole("textbox", {
+      name: "编辑 跑步 的记录值",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "5 组" } });
+
+    await act(async () => {
+      autoCollapseApi.handler?.();
+    });
+
+    expect(setValue).toHaveBeenCalledWith("t1", TODAY, "5 组");
+    await finishCollapse();
   });
 
   it("hides the window while a transition resizes it", async () => {

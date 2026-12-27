@@ -79,6 +79,7 @@ describe("events", () => {
       "widget:expand",
       "widget:menu-action",
       "widget-menu:open",
+      "widget:auto-collapse",
     ]);
   });
 
