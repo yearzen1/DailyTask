@@ -259,6 +259,16 @@
 
 ---
 
+## 25. v0.1.30 完成记录（2026-12-27）
+
+全量校验：`npm run test` **613 passed**、`npm run lint`、`npm run typecheck`、`cargo test`（18 passed）、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.30：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.30>。
+
+- 挂件展开态新增外部点击自动收起：Rust 侧全局监听鼠标按下，按物理坐标判断点击是否落在挂件窗口或可见的右键菜单窗口内，命中外部才向挂件发 `widget:auto-collapse`。
+- 挂件复用现有收起路径：行内值输入框先失焦提交，再走 120ms 面板淡出与缩窗；展开过渡中的外部点击在过渡结束后补收一次，胶囊态忽略。
+- 菜单窗口是否可见由 `MenuService::is_showing()` 查询，隐藏的预热窗口不挡住旧位置的点击；补充 Rust 几何单测与前端事件、收起、编辑提交测试。
+
+---
+
 ## 24. v0.1.29 完成记录（2026-12-15）
 
 全量校验：`npm run test` **609 passed**、`npm run lint`、`npm run typecheck`、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.29：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.29>。
