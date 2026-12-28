@@ -98,6 +98,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 - 默认 `rewrite-current`：原地改写当前段，不新增段
 - 取消勾选 → `from-today`：当前段截到昨天、从今天追加一段；历史打卡永远挂在原名下，不会被新名字追溯覆盖
+- 第一个名称段的 `start_date` 与任务最早打卡区间起点对齐：编辑开始日期会自动同步第一段，之后改名产生的历史段边界保持不变
 
 ### 2.2 任务类型
 
@@ -127,6 +128,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | 5 | `005_task_name_periods.sql` | 新增 `task_name_periods`，按最早区间启用日回填一段 |
 | 6 | `006_task_types.sql` | 新增 `task_types`；插入两个内置类型；`tasks` 加 `type_id` 并回填 |
 | 7 | `007_task_type_cycle.sql` | `task_types` 加可空列 `cycle_schedule`（循环类型日程 JSON） |
+| 8 | `008_align_name_periods.sql` | 第一个名称段起点对齐最早区间起点，修复与打卡区间错位的旧数据 |
 
 规则：
 

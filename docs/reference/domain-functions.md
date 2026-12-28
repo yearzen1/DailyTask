@@ -81,6 +81,7 @@ nameOn(task: Task, date: string): string
 
 - 任务名按日期分段保存，旧段永不改写
 - `namePeriodsOf` 在任务没有 `namePeriods` 时，用 `task.name` 合成一段覆盖最早区间到至今
+- `namePeriodsOf` 让第一个名称段的起点始终等于任务最早区间起点（无区间时用创建日）；该起点不越过第一段自己的 `end`
 - 日期落在段外时 `nameOn` 退回最近的段，保证异常数据下也有名字
 - 网格与统计按名称段拆行；今日页、挂件继续使用 `currentName`
 
