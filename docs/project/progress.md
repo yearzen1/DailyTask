@@ -259,6 +259,17 @@
 
 ---
 
+## 26. v0.1.31 完成记录（2026-12-28）
+
+全量校验：`npm run test` **622 passed**、`npm run lint`、`npm run typecheck`、`cargo test`（18 passed）、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.31：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.31>。
+
+- 修复生产数据中任务“用go写agent…”任务表整行空白不可点：名称段起点为 12-31，早于它的打卡区间起点 12-17；任务表按名称段裁剪导致 12-17～12-30 格子变成 `none`。
+- `namePeriodsOf` 把第一个名称段起点与任务最早区间起点对齐，后续改名段边界保持不变；`updateIntervalDates` / `renameTask` 同步写入数据库，编辑开始日期不再让两者漂移。
+- 新增迁移 `008_align_name_periods.sql` 修复旧数据：在副本上验证只改动 5 个任务的第一个名称段起点，打卡共 1059 条不变，目标任务 12-31 → 12-17。
+- 补测试覆盖单段未来起点、区间更晚、多名称段边界保留、真实 SQLite 同步与迁移；文档同步 data-model / tasks-and-intervals / domain-functions / grid / manage-tasks 与名称段 spec。
+
+---
+
 ## 25. v0.1.30 完成记录（2026-12-27）
 
 全量校验：`npm run test` **613 passed**、`npm run lint`、`npm run typecheck`、`cargo test`（18 passed）、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.30：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.30>。
