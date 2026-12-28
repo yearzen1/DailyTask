@@ -87,6 +87,40 @@ describe("buildGridData", () => {
     expect(data.cellState(current, "2026-11-02")).toBe("pending");
     expect(data.cellState(history, "2026-11-02")).toBe("none");
   });
+
+  it("uses the earliest interval for a first name period stored with a later start", () => {
+    const base = task(0);
+    const broken: Task = {
+      ...base,
+      name: "用go写agent",
+      intervals: [
+        {
+          id: "go-i",
+          taskId: base.id,
+          start: "2026-12-17",
+          end: null,
+        },
+      ],
+      namePeriods: [
+        {
+          id: "go-p",
+          taskId: base.id,
+          name: "用go写agent",
+          start: "2026-12-31",
+          end: null,
+        },
+      ],
+    };
+    const now = new Date(2026, 11, 28, 9, 0, 0);
+
+    const data = buildGridData([broken], new Map(), DEFAULT_SETTINGS, now);
+
+    expect(data.groups.voluntary).toHaveLength(1);
+    const [row] = data.groups.voluntary;
+    expect(data.cellState(row, "2026-12-16")).toBe("none");
+    expect(data.cellState(row, "2026-12-17")).toBe("missed");
+    expect(data.cellState(row, "2026-12-28")).toBe("pending");
+  });
 });
 
 describe("cycle schedules in grid cells", () => {

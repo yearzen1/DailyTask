@@ -117,6 +117,60 @@ describe("interval history", () => {
     expect(task.intervals[0].end).toBe("2026-11-04");
   });
 
+  it("moves the first name period start with the earliest interval start", async () => {
+    const db = createDb();
+    const created = await createTask(db, {
+      name: "用go写agent",
+      category: "voluntary",
+      startDate: "2026-12-31",
+    });
+
+    await updateIntervalDates(
+      db,
+      created.intervals[0].id,
+      "2026-12-17",
+      null,
+      1,
+    );
+
+    expect(
+      await db.select<{ start_date: string }[]>(
+        "SELECT start_date FROM task_name_periods WHERE task_id = ?",
+        [created.id],
+      ),
+    ).toEqual([{ start_date: "2026-12-17" }]);
+    const task = (await listTasks(db)).find((item) => item.id === created.id);
+    expect(task?.namePeriods?.[0].start).toBe("2026-12-17");
+  });
+
+  it("renames from today instead of in place after the interval start was fixed", async () => {
+    const db = createDb();
+    const created = await createTask(db, {
+      name: "用go写agent",
+      category: "voluntary",
+      startDate: "2026-12-31",
+    });
+    await updateIntervalDates(
+      db,
+      created.intervals[0].id,
+      "2026-12-17",
+      null,
+      1,
+    );
+
+    const periods = await renameTask(
+      db,
+      created.id,
+      "用go写agent 第二版",
+      "2027-01-05",
+    );
+
+    expect(periods.map((period) => [period.start, period.end])).toEqual([
+      ["2026-12-17", "2027-01-04"],
+      ["2027-01-05", null],
+    ]);
+  });
+
   it("editing the latest interval leaves the earlier segment untouched", async () => {
     const db = createDb();
     await closeOpenInterval(db, "t1", "2026-11-04");

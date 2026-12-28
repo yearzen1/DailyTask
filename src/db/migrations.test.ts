@@ -23,6 +23,11 @@ const MIGRATION_006 = readFileSync(
   "utf8",
 );
 
+const MIGRATION_008 = readFileSync(
+  resolve(process.cwd(), "src-tauri/migrations/008_align_name_periods.sql"),
+  "utf8",
+);
+
 function legacyDb(): DatabaseSync {
   const sqlite = new DatabaseSync(":memory:");
   for (const sql of MIGRATIONS) {
@@ -77,6 +82,79 @@ describe("005_task_name_periods", () => {
         )
         .get(),
     ).toEqual({ name: "阅读", start_date: "2026-09-20", end_date: null });
+  });
+});
+
+describe("008_align_name_periods", () => {
+  it("aligns the first period start to the earliest interval and keeps later periods", () => {
+    const sqlite = legacyDb();
+    sqlite.exec(
+      "INSERT INTO tasks (id, name, category, sort_order, created_at, updated_at) " +
+        "VALUES " +
+        "('t1', '用go写agent', 'voluntary', 0, '2026-12-16T00:00:00.000Z', '2026-12-16T00:00:00.000Z'), " +
+        "('t2', '俯卧撑', 'voluntary', 0, '2026-09-01T00:00:00.000Z', '2026-09-01T00:00:00.000Z'), " +
+        "('t3', '无区间', 'voluntary', 0, '2026-09-20T00:00:00.000Z', '2026-09-20T00:00:00.000Z')",
+    );
+    sqlite.exec(
+      "INSERT INTO task_intervals (id, task_id, start_date, end_date, every_days) " +
+        "VALUES " +
+        "('i1', 't1', '2026-12-17', NULL, 1), " +
+        "('i2', 't2', '2026-10-15', NULL, 1)",
+    );
+    sqlite.exec(MIGRATION_005);
+    sqlite.exec(
+      "UPDATE task_name_periods SET start_date = '2026-12-31' WHERE task_id = 't1'; " +
+        "UPDATE task_name_periods SET start_date = '2026-10-01', end_date = '2026-10-31' WHERE task_id = 't2'; " +
+        "INSERT INTO task_name_periods (id, task_id, name, start_date, end_date) " +
+        "VALUES ('p2', 't2', '每天两个', '2026-11-01', NULL); " +
+        "UPDATE task_name_periods SET start_date = '2026-09-01' WHERE task_id = 't3';",
+    );
+
+    sqlite.exec(MIGRATION_008);
+
+    expect(
+      sqlite
+        .prepare(
+          "SELECT task_id, start_date, end_date FROM task_name_periods ORDER BY task_id, start_date",
+        )
+        .all(),
+    ).toEqual([
+      { task_id: "t1", start_date: "2026-12-17", end_date: null },
+      { task_id: "t2", start_date: "2026-10-15", end_date: "2026-10-31" },
+      { task_id: "t2", start_date: "2026-11-01", end_date: null },
+      { task_id: "t3", start_date: "2026-09-01", end_date: null },
+    ]);
+  });
+
+  it("does not move the first period past its own end date", () => {
+    const sqlite = legacyDb();
+    sqlite.exec(
+      "INSERT INTO tasks (id, name, category, sort_order, created_at, updated_at) " +
+        "VALUES ('t1', '旧名', 'voluntary', 0, '2026-09-01T00:00:00.000Z', '2026-09-01T00:00:00.000Z')",
+    );
+    sqlite.exec(
+      "INSERT INTO task_intervals (id, task_id, start_date, end_date, every_days) " +
+        "VALUES ('i1', 't1', '2026-11-15', NULL, 1)",
+    );
+    sqlite.exec(MIGRATION_005);
+    sqlite.exec(
+      "UPDATE task_name_periods SET start_date = '2026-10-01', end_date = '2026-10-31' WHERE task_id = 't1'; " +
+        "INSERT INTO task_name_periods (id, task_id, name, start_date, end_date) " +
+        "VALUES ('p2', 't1', '新名', '2026-11-01', NULL);",
+    );
+
+    sqlite.exec(MIGRATION_008);
+
+    expect(
+      sqlite
+        .prepare(
+          "SELECT start_date, end_date FROM task_name_periods WHERE task_id = 't1' ORDER BY start_date",
+        )
+        .all(),
+    ).toEqual([
+      { start_date: "2026-10-01", end_date: "2026-10-31" },
+      { start_date: "2026-11-01", end_date: null },
+    ]);
   });
 });
 

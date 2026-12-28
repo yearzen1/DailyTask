@@ -69,6 +69,68 @@ describe("namePeriodsOf", () => {
   it("ignores an empty namePeriods array", () => {
     expect(namePeriodsOf(task({ namePeriods: [] }))).toHaveLength(1);
   });
+
+  it("aligns the first period start to the earliest interval start", () => {
+    const periods = namePeriodsOf(
+      task({
+        intervals: [
+          { id: "i1", taskId: "t1", start: "2026-12-17", end: null },
+        ],
+        namePeriods: [period("p1", "用go写agent", "2026-12-31", null)],
+      }),
+    );
+
+    expect(periods[0].start).toBe("2026-12-17");
+  });
+
+  it("pulls the first period start later when the earliest interval is later", () => {
+    const periods = namePeriodsOf(
+      task({
+        intervals: [
+          { id: "i1", taskId: "t1", start: "2026-12-22", end: null },
+        ],
+        namePeriods: [period("p1", "发推特", "2026-12-14", null)],
+      }),
+    );
+
+    expect(periods[0].start).toBe("2026-12-22");
+  });
+
+  it("moves only the first period and keeps rename history boundaries", () => {
+    const periods = namePeriodsOf(
+      task({
+        intervals: [
+          { id: "i1", taskId: "t1", start: "2026-10-15", end: null },
+        ],
+        namePeriods: [
+          period("p1", "每天一个", "2026-10-01", "2026-10-31"),
+          period("p2", "每天两个", "2026-11-01", null),
+        ],
+      }),
+    );
+
+    expect(periods.map((item) => [item.id, item.start, item.end])).toEqual([
+      ["p1", "2026-10-15", "2026-10-31"],
+      ["p2", "2026-11-01", null],
+    ]);
+  });
+
+  it("leaves the first period alone when the interval starts after its end", () => {
+    const periods = namePeriodsOf(
+      task({
+        intervals: [
+          { id: "i1", taskId: "t1", start: "2026-11-15", end: null },
+        ],
+        namePeriods: [
+          period("p1", "旧名", "2026-10-01", "2026-10-31"),
+          period("p2", "新名", "2026-11-01", null),
+        ],
+      }),
+    );
+
+    expect(periods[0]).toMatchObject({ start: "2026-10-01", end: "2026-10-31" });
+    expect(periods[1]).toMatchObject({ start: "2026-11-01", end: null });
+  });
 });
 
 describe("isDateInNamePeriod", () => {
