@@ -393,6 +393,12 @@ pub fn run() {
             sql: include_str!("../migrations/007_task_type_cycle.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 8,
+            description: "align name periods",
+            sql: include_str!("../migrations/008_align_name_periods.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

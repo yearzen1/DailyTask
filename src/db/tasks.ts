@@ -304,11 +304,13 @@ export async function renameTask(
   const [periodRows, taskRows] = await Promise.all([
     db.select<NamePeriodRow[]>(
       "SELECT id, task_id, name, start_date, end_date " +
-        "FROM task_name_periods WHERE task_id = ? ORDER BY start_date ASC",
+        "FROM task_name_periods WHERE task_id = ? ORDER BY start_date ASC, id ASC",
       [id],
     ),
-    db.select<{ created_at: string }[]>(
-      "SELECT created_at FROM tasks WHERE id = ?",
+    db.select<{ created_at: string; first_interval_start: string | null }[]>(
+      "SELECT created_at, " +
+        "(SELECT MIN(i.start_date) FROM task_intervals i WHERE i.task_id = tasks.id) " +
+        "AS first_interval_start FROM tasks WHERE id = ?",
       [id],
     ),
   ]);
@@ -316,6 +318,21 @@ export async function renameTask(
   const periods = periodRows.map(namePeriodFromRow);
   const current = periods[periods.length - 1];
   const stamp = new Date().toISOString();
+  const createdAt = taskRows[0]?.created_at;
+  const anchor = taskRows[0]?.first_interval_start ?? null;
+  const first = periods[0];
+  if (
+    first &&
+    anchor !== null &&
+    (first.end === null || anchor <= first.end) &&
+    first.start !== anchor
+  ) {
+    await db.execute("UPDATE task_name_periods SET start_date = ? WHERE id = ?", [
+      anchor,
+      first.id,
+    ]);
+    first.start = anchor;
+  }
 
   if (!current) {
     // 迁移与 createTask 都保证至少一段；这里只做防御性兜底。
@@ -331,7 +348,6 @@ export async function renameTask(
     return periods;
   }
 
-  const createdAt = taskRows[0]?.created_at;
   const createdToday =
     createdAt !== undefined && formatDate(new Date(createdAt)) === today;
   const inPlace =
@@ -444,6 +460,43 @@ export async function deleteInterval(
   return result.rowsAffected;
 }
 
+/**
+ * 第一个名称段的起点跟任务最早打卡区间对齐。
+ * 只移动第一段，且新起点不能越过第一段自己的结束日（否则会破坏历史改名边界）。
+ */
+export async function syncFirstPeriodStart(
+  db: SqlDatabase,
+  taskId: string,
+): Promise<void> {
+  const [intervals, periods] = await Promise.all([
+    db.select<{ start_date: string }[]>(
+      "SELECT start_date FROM task_intervals WHERE task_id = ? " +
+        "ORDER BY start_date ASC, id ASC LIMIT 1",
+      [taskId],
+    ),
+    db.select<NamePeriodRow[]>(
+      "SELECT id, task_id, name, start_date, end_date " +
+        "FROM task_name_periods WHERE task_id = ? " +
+        "ORDER BY start_date ASC, id ASC LIMIT 1",
+      [taskId],
+    ),
+  ]);
+  const anchor = intervals[0]?.start_date;
+  const first = periods[0];
+  if (
+    anchor === undefined ||
+    first === undefined ||
+    first.start_date === anchor ||
+    (first.end_date !== null && anchor > first.end_date)
+  ) {
+    return;
+  }
+  await db.execute("UPDATE task_name_periods SET start_date = ? WHERE id = ?", [
+    anchor,
+    first.id,
+  ]);
+}
+
 /** 编辑单段区间的起止日期与间隔天数（M5 D65）；历史区间默认只读，由 UI 限定。 */
 export async function updateIntervalDates(
   db: SqlDatabase,
@@ -457,4 +510,12 @@ export async function updateIntervalDates(
       "WHERE id = ?",
     [startDate, endDate, normalizeEveryDays(everyDays), intervalId],
   );
+  const rows = await db.select<{ task_id: string }[]>(
+    "SELECT task_id FROM task_intervals WHERE id = ?",
+    [intervalId],
+  );
+  const taskId = rows[0]?.task_id;
+  if (taskId !== undefined) {
+    await syncFirstPeriodStart(db, taskId);
+  }
 }

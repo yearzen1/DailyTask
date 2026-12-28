@@ -26,15 +26,25 @@ export function fallbackNamePeriod(task: Task): NamePeriod {
   };
 }
 
-/** 按开始日期升序返回全部名称段。 */
+/**
+ * 按开始日期升序返回全部名称段。
+ * 第一个名称段的起点跟任务最早打卡区间对齐：区间是名字生效日期的唯一来源，
+ * 之后改名产生的历史段边界保持不变。
+ */
 export function namePeriodsOf(task: Task): NamePeriod[] {
   const periods =
     task.namePeriods && task.namePeriods.length > 0
       ? [...task.namePeriods]
       : [fallbackNamePeriod(task)];
-  return periods.sort(
+  periods.sort(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
   );
+  const first = periods[0];
+  const anchor = earliestIntervalStart(task) ?? task.createdAt.slice(0, 10);
+  if (first && (first.end === null || anchor <= first.end) && first.start !== anchor) {
+    periods[0] = { ...first, start: anchor };
+  }
+  return periods;
 }
 
 /** 最新一段，也就是“当前名字”。 */
