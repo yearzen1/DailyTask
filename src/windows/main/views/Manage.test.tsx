@@ -372,26 +372,30 @@ describe("Manage", () => {
   });
 
   it("ranks across types on release, supports keyboard moves and cancellation", () => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, difficultyOrder: ["t3", "t1", "t2"] },
+    });
     const { container } = render(<Manage />);
     fireEvent.click(screen.getByRole("button", { name: "难度排序" }));
     const list = container.querySelector("ol")!;
     const items = [...list.querySelectorAll("li")];
+    expect(items.map((item) => item.dataset.taskId)).toEqual(["t1", "t2"]);
     items.forEach((item, i) => mockRowRect(item, i * 40, 40));
-    const handle = items[2].querySelector("button")!;
+    const handle = items[1].querySelector("button")!;
     updateSettings.mockClear();
-    fireEvent(handle, pointerAt("pointerdown", 10, 100));
+    fireEvent(handle, pointerAt("pointerdown", 10, 60));
     fireEvent(handle, pointerAt("pointermove", 10, 2));
     fireEvent(handle, pointerAt("pointercancel", 10, 2));
     expect(updateSettings).not.toHaveBeenCalled();
-    fireEvent(handle, pointerAt("pointerdown", 10, 100));
+    fireEvent(handle, pointerAt("pointerdown", 10, 60));
     fireEvent(handle, pointerAt("pointermove", 10, 2));
     fireEvent(handle, pointerAt("pointerup", 10, 2));
-    expect(list.firstElementChild).toBe(items[2]);
+    expect(list.firstElementChild).toBe(items[1]);
     expect(updateSettings).toHaveBeenCalledWith({
-      difficultyOrder: [items[2].dataset.taskId, items[0].dataset.taskId, items[1].dataset.taskId],
+      difficultyOrder: ["t2", "t1"],
     });
     fireEvent.keyDown(handle, { key: "ArrowDown", altKey: true });
-    expect(list.children[1]).toBe(items[2]);
+    expect(list.children[1]).toBe(items[1]);
   });
 
   it("renders type group headers in tree order with tasks underneath", () => {

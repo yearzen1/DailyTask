@@ -591,7 +591,7 @@ export default function Manage() {
       </header>
 
       {ranking ? (
-        <DifficultyList tasks={tasks} types={tree} />
+        <DifficultyList tasks={visible.map((row) => row.task)} types={tree} />
       ) : (
       <section className={`${CARD} min-h-0 flex-1 overflow-auto`}>
         <table
