@@ -259,6 +259,12 @@
 
 ---
 
+## 28. v0.1.33 完成记录（2026-12-29）
+
+已发布 [v0.1.33](https://github.com/yearzen1/DailyTask/releases/tag/v0.1.33)。难度列表和手动保存的顺序都排除已停用任务。640 项测试、Lint、类型检查、Cargo 检查、文档检查及签名构建通过。线上三个资产与本地摘要一致，更新清单返回 0.1.33。未在用户安装版上执行升级。
+
+---
+
 ## 27. v0.1.32 完成记录（2026-12-29）
 
 已发布 [v0.1.32](https://github.com/yearzen1/DailyTask/releases/tag/v0.1.32)。任务和待办支持难度排序，挂件可展开分类进度。实测数据见[应用性能](../specs/app-performance.md)和[常驻内存](../specs/app-memory.md)。
