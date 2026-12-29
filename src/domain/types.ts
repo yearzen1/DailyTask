@@ -122,6 +122,7 @@ export interface Settings {
   todaySort: "type" | "difficulty";
   widgetSort: "type" | "difficulty";
   difficultyOrder: string[] | null;
+  todoDifficultyOrder: string[] | null;
   theme: Theme;
   language: Language;
   gridZoom: number;
@@ -139,6 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
   todaySort: "type",
   widgetSort: "type",
   difficultyOrder: null,
+  todoDifficultyOrder: null,
   theme: "system",
   language: "system",
   gridZoom: 32,

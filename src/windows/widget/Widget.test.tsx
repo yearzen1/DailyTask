@@ -268,6 +268,16 @@ describe("Widget", () => {
     }
   });
 
+  it("uses widget mode to rank due todos separately from tasks", () => {
+    const settings = { ...DEFAULT_SETTINGS, todoDifficultyOrder: ["买猫粮", "交房租"] };
+    useSettingsStore.setState({ settings: { ...settings, widgetSort: "difficulty" } });
+    const { container } = render(<Widget />);
+    const list = container.querySelector("[data-widget-scroll]")!;
+    expect(list.textContent).toMatch(/交周报.*买猫粮.*交房租/s);
+    act(() => useSettingsStore.setState({ settings: { ...settings, todaySort: "difficulty" } }));
+    expect(list.textContent).toMatch(/交房租.*买猫粮/s);
+  });
+
   it("renders the full today content: progress, groups, all tasks and todos", () => {
     render(<Widget />);
 

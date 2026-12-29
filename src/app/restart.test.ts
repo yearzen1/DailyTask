@@ -98,7 +98,7 @@ describe("restart persistence", () => {
       date: "2026-11-02",
       status: "skipped",
     });
-    await createTodo(first.db, {
+    const todo = await createTodo(first.db, {
       title: "交房租",
       dueDate: "2026-11-03",
     });
@@ -123,5 +123,6 @@ describe("restart persistence", () => {
       expect.objectContaining({ title: "交房租", dueDate: "2026-11-03" }),
     ]);
     expect(data.settings.dayStartHour).toBe(5);
+    expect(data.settings.todoDifficultyOrder).toEqual([todo.id]);
   });
 });

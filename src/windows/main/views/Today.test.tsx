@@ -70,6 +70,17 @@ describe("Today due todos", () => {  beforeEach(() => {
     expect(container.querySelector("[data-status]")).toHaveTextContent("引体向上");
   });
 
+  it("uses the same switch for due todos even without daily tasks", () => {
+    const settings = { ...DEFAULT_SETTINGS, todoDifficultyOrder: ["以后再说", "买猫粮", "交房租"] };
+    useSettingsStore.setState({ settings: { ...settings, todaySort: "difficulty" } });
+    const { container } = render(<Today />);
+    expect(container.querySelector("[data-group]")).toHaveTextContent("买猫粮");
+    expect(screen.queryByText("以后再说")).not.toBeInTheDocument();
+    expect(screen.getByText("已完成的待办")).toBeInTheDocument();
+    act(() => useSettingsStore.setState({ settings }));
+    expect(container.querySelector("[data-group]")).toHaveTextContent("交房租");
+  });
+
   it("renders overdue before today in one block and keeps done-today items", () => {
     const { container } = render(<Today />);
 

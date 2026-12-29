@@ -38,6 +38,11 @@ export async function loadAppData(db: SqlDatabase): Promise<AppData> {
   }
   const checkins = await listCheckins(db);
   const todos = await listTodos(db);
+  if (settings.todoDifficultyOrder === null) {
+    // listTodos 已按完成状态、截止日期和创建时间排列。
+    settings.todoDifficultyOrder = todos.map((todo) => todo.id);
+    await setSetting(db, "todoDifficultyOrder", settings.todoDifficultyOrder);
+  }
   return { settings, tasks, taskTypes, checkins, todos };
 }
 

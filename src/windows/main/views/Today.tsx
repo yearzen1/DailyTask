@@ -262,15 +262,7 @@ export default function Today() {
           </button>
           {dueTodosCollapsed ? null : (
             <>
-              {data.overdueTodos.map((item) => (
-                <DueTodoRow
-                  key={item.todo.id}
-                  item={item}
-                  onToggle={() => toggleTodo(item)}
-                  onMenu={(event) => openMenu("todo", item.todo.title, event)}
-                />
-              ))}
-              {data.todayTodos.map((item) => (
+              {data.dueTodos.map((item) => (
                 <DueTodoRow
                   key={item.todo.id}
                   item={item}

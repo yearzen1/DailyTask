@@ -17,7 +17,6 @@ interface Drag {
 export function DifficultyList({ tasks, types }: { tasks: Task[]; types: TaskType[] }) {
   const t = useT();
   const order = useSettingsStore((state) => state.settings.difficultyOrder);
-  const update = useSettingsStore((state) => state.update);
   const ranked = useMemo(() => byDifficulty(
     order === null ? sortedTasksByType(tasks, types) : tasks,
     order,
@@ -25,6 +24,25 @@ export function DifficultyList({ tasks, types }: { tasks: Task[]; types: TaskTyp
   ), [tasks, types, order]);
   const names = useMemo(() => new Map(types.map((type) =>
     [type.id, typeDisplayName(type, t)])), [types, t]);
+  return <RankedList field="difficultyOrder" ranked={ranked.map((task) => ({
+    id: task.id,
+    name: task.name,
+    detail: names.get(resolveTaskTypeId(task)),
+  }))} />;
+}
+
+interface RankedItem {
+  id: string;
+  name: string;
+  detail?: string;
+}
+
+export function RankedList({ ranked, field }: {
+  ranked: RankedItem[];
+  field: "difficultyOrder" | "todoDifficultyOrder";
+}) {
+  const t = useT();
+  const update = useSettingsStore((state) => state.update);
   const list = useRef<HTMLOListElement>(null);
   const drag = useRef<Drag | null>(null);
   const [marker, setMarker] = useState<{ from: number; to: number } | null>(null);
@@ -47,7 +65,7 @@ export function DifficultyList({ tasks, types }: { tasks: Task[]; types: TaskTyp
     ids.splice(to, 0, ...ids.splice(from, 1));
     setFailed(false);
     setNotice(t("sort.position", { name: ranked[from].name, index: to + 1 }));
-    void update({ difficultyOrder: ids }).catch(() => {
+    void update({ [field]: ids }).catch(() => {
       setNotice("");
       setFailed(true);
     });
@@ -146,7 +164,7 @@ export function DifficultyList({ tasks, types }: { tasks: Task[]; types: TaskTyp
               >⠿</button>
               <span className="w-7 text-right text-xs tabular-nums text-[var(--color-text-muted)]">{index + 1}</span>
               <span className="min-w-0 flex-1 wrap-anywhere">{task.name}</span>
-              <span className="max-w-1/3 truncate text-xs text-[var(--color-text-muted)]">{names.get(resolveTaskTypeId(task))}</span>
+              <span className="max-w-1/3 truncate text-xs text-[var(--color-text-muted)]">{task.detail}</span>
             </li>
           );
         })}

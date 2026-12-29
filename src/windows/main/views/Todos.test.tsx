@@ -63,6 +63,27 @@ describe("Todos", () => {
     vi.useRealTimers();
   });
 
+  it("ranks todos across dates without changing task order or deadlines", () => {
+    const original = useSettingsStore.getState().update;
+    const save = vi.fn(async () => undefined);
+    useSettingsStore.setState({ update: save });
+    try {
+      const { container } = render(<Todos />);
+      fireEvent.click(screen.getByRole("button", { name: "难度排序" }));
+      const handles = container.querySelectorAll("ol button");
+      expect(handles).toHaveLength(5);
+      fireEvent.keyDown(handles[1], { key: "ArrowUp", altKey: true });
+      expect(save).toHaveBeenCalledWith({
+        todoDifficultyOrder: ["买猫粮", "交房租", "预约体检", "换灯泡", "写周报"],
+      });
+      expect(update).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "返回待办" }));
+      expect(container.querySelector('[data-todo-group="overdue"]')).toHaveTextContent("交房租");
+    } finally {
+      useSettingsStore.setState({ update: original });
+    }
+  });
+
   it("renders overdue, today, this week and later in order", () => {
     const { container } = render(<Todos />);
 

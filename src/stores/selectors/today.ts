@@ -208,7 +208,10 @@ export function buildToday(
   const forced = rows.filter((row) => rootCategoryOf(row) === "forced");
 
   // 当天完成的待办保留在列表里（打勾不消失），次日自动移除。
-  const dueTodos = dueTodosFor(todos, today, settings);
+  const dueByDate = dueTodosFor(todos, today, settings);
+  const dueTodos = sort === "difficulty"
+    ? byDifficulty(dueByDate, settings.todoDifficultyOrder, (item) => item.todo)
+    : dueByDate;
   const todoStat = todoStatOf(dueTodos);
 
   return {

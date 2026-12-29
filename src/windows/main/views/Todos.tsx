@@ -8,6 +8,10 @@ import {
 } from "react";
 
 import type { MessageKey } from "../../../shared/i18n";
+import { logicalToday } from "../../../domain/date";
+import { byDifficulty } from "../../../domain/difficulty";
+import { useSettingsStore } from "../../../stores/settingsStore";
+import { RankedList } from "./DifficultyList";
 import {
   useTodoGroups,
   type TodoGroup,
@@ -47,6 +51,8 @@ export default function Todos() {
   const update = useTodosStore((state) => state.update);
   const remove = useTodosStore((state) => state.remove);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [ranking, setRanking] = useState(false);
+  const { dayStartHour, todoDifficultyOrder } = useSettingsStore((state) => state.settings);
   const [menu, setMenu] = useState<{
     todo: TodoItem["todo"];
     x: number;
@@ -57,6 +63,9 @@ export default function Todos() {
   const done = data.groups.find((group) => group.key === "done");
   const open = data.groups.filter((group) => group.key !== "done");
   const hasTodos = data.groups.some((group) => group.items.length > 0);
+  const rankable = data.groups.flatMap((group) => group.items).filter(({ todo }) =>
+    !todo.done || (todo.completedAt && logicalToday(new Date(todo.completedAt), dayStartHour) === data.today),
+  );
 
   const openMenu = (item: TodoItem, event: ReactMouseEvent) => {
     event.preventDefault();
@@ -104,11 +113,29 @@ export default function Todos() {
         <span className="text-sm text-[var(--color-text-muted)]">
           {t("todos.pending", { count: data.pendingCount })}
         </span>
+        <button
+          type="button"
+          className="ml-auto h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium hover:bg-[var(--state-hover)] disabled:opacity-50"
+          disabled={!ranking && rankable.length === 0}
+          onClick={() => setRanking(!ranking)}
+        >
+          {t(ranking ? "sort.backTodos" : "sort.rank")}
+        </button>
       </header>
 
       <TodoForm />
 
-      {!hasTodos ? (
+      {ranking && rankable.length > 0 ? (
+        <RankedList
+          field="todoDifficultyOrder"
+          ranked={byDifficulty(rankable, todoDifficultyOrder, (item) => item.todo)
+            .map(({ todo }) => ({
+              id: todo.id,
+              name: todo.title,
+              detail: `${todo.done ? "✓ " : ""}${todo.dueDate ?? t("todos.noDue")}`,
+            }))}
+        />
+      ) : !hasTodos ? (
         <section
           data-todos-empty
           aria-live="polite"

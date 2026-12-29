@@ -31,10 +31,8 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
   return {
     todaySort: raw.todaySort === "difficulty" ? "difficulty" : "type",
     widgetSort: raw.widgetSort === "difficulty" ? "difficulty" : "type",
-    difficultyOrder: Array.isArray(raw.difficultyOrder) &&
-      raw.difficultyOrder.every((id) => typeof id === "string")
-      ? raw.difficultyOrder
-      : null,
+    difficultyOrder: readOrder(raw.difficultyOrder),
+    todoDifficultyOrder: readOrder(raw.todoDifficultyOrder),
     theme:
       typeof theme === "string" && THEMES.includes(theme as Theme)
         ? (theme as Theme)
@@ -73,6 +71,12 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
         : DEFAULT_SETTINGS.navOrder,
     manageColumnWidths: sanitizeManageColumnWidths(raw.manageColumnWidths),
   };
+}
+
+function readOrder(value: unknown): string[] | null {
+  return Array.isArray(value) && value.every((id) => typeof id === "string")
+    ? value
+    : null;
 }
 
 export async function getSettings(db: SqlDatabase): Promise<Settings> {

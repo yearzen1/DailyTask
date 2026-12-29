@@ -351,7 +351,7 @@ export function Widget() {
       : data.progress.pending > 0
         ? t("today.remaining", { count: data.progress.pending })
         : t("today.allDone");
-  const dueTodos = [...data.overdueTodos, ...data.todayTodos];
+  const { dueTodos } = data;
   const ratio = total === 0 ? 0 : completed / total;
 
   const cycle = (row: TodayTask) => {

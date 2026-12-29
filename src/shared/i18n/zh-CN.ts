@@ -135,6 +135,7 @@ export const zhCN = {
   "sort.difficulty": "按难度",
   "sort.rank": "难度排序",
   "sort.back": "返回任务管理",
+  "sort.backTodos": "返回待办",
   "sort.hint": "从上到下，由易到难。拖动左侧手柄或按 Alt + ↑/↓ 调整，自动保存。",
   "sort.move": "调整「{name}」的难度顺序",
   "sort.position": "{name}，第 {index} 位",
