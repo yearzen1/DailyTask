@@ -259,6 +259,14 @@
 
 ---
 
+## 27. v0.1.32 完成记录（2026-12-29）
+
+已发布 [v0.1.32](https://github.com/yearzen1/DailyTask/releases/tag/v0.1.32)。任务和待办支持难度排序，挂件可展开分类进度。实测数据见[应用性能](../specs/app-performance.md)和[常驻内存](../specs/app-memory.md)。
+
+前端 640 项、Rust 19 项测试通过，Lint、类型检查、Cargo 检查、文档检查及 NSIS 签名构建通过。线上安装包、签名和更新清单的 SHA-256 与本地一致，自动更新地址返回 0.1.32。未在用户安装版上执行升级。
+
+---
+
 ## 26. v0.1.31 完成记录（2026-12-28）
 
 全量校验：`npm run test` **622 passed**、`npm run lint`、`npm run typecheck`、`cargo test`（18 passed）、`cargo check`、`npm run docs:check`、`tauri build`（签名 + NSIS）全绿。已发布 v0.1.31：<https://github.com/yearzen1/DailyTask/releases/tag/v0.1.31>。
