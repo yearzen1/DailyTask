@@ -310,7 +310,13 @@ describe("Widget", () => {
     // 待办计入总完成率，并在汇总区和组头显示 x/n。
     fireEvent.click(screen.getByRole("button", { name: /展开分类进度/ }));
     expect(screen.getByTitle("待办").parentElement).toHaveTextContent("0 / 2");
-    expect(screen.getAllByText("0 / 2")).toHaveLength(2);
+    expect(screen.getByText("0 / 2")).toBeInTheDocument();
+    for (const name of ["自愿", "被迫", "待办"]) {
+      const row = screen.getByTitle(name).parentElement!;
+      expect(row).toHaveClass("col-span-full");
+      expect(within(row).getByText("/")).toBeVisible();
+      expect(row.lastElementChild).toHaveClass("text-right");
+    }
     fireEvent.click(screen.getByRole("button", { name: /折叠分类进度/ }));
 
     expect(

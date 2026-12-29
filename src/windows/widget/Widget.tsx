@@ -589,7 +589,7 @@ export function Widget() {
             <TaskSort field="widgetSort" />
             </div>
             {hasDetails && detailsOpen && (
-              <div className="widget-scroll mt-1 grid max-h-28 gap-1 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text-secondary)]">
+              <div className="widget-scroll mt-1 grid max-h-28 grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] gap-1 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text-secondary)]">
                 {data.typeStats.map((item) => (
                   <CategoryCount
                     key={item.type.id}
@@ -933,10 +933,12 @@ function CategoryCount({
   stat: CategoryStat;
 }) {
   return (
-    <span className="flex min-w-0 items-center gap-2 whitespace-nowrap tabular-nums">
-      <i className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
-      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-      <span>{stat.done} / {stat.total}</span>
+    <span className="col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_3ch_auto_3ch] items-center gap-1 whitespace-nowrap tabular-nums supports-[grid-template-columns:subgrid]:grid-cols-subgrid">
+      <i className="mr-1 size-1.5 rounded-full" style={{ background: color }} />
+      <span className="truncate" title={label}>{label}</span>
+      <span className="text-right">{stat.done}</span>
+      <span> / </span>
+      <span className="text-right">{stat.total}</span>
     </span>
   );
 }
