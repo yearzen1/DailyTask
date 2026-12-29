@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_SETTINGS } from "../../domain/types";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { useCheckinsStore } from "../../stores/checkinsStore";
 import { useUiStore } from "../../stores/uiStore";
 import { useUpdateStore } from "../../stores/updateStore";
 import { MainLayout } from "./MainLayout";
@@ -30,6 +31,46 @@ describe("MainLayout", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("defers the main window history read until idle and cancels on unmount", () => {
+    const original = useCheckinsStore.getState();
+    const ensureHistory = vi.fn(async () => undefined);
+    const idle = vi.fn<(callback: () => void) => number>().mockReturnValue(123);
+    const cancel = vi.fn();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("cancelIdleCallback", cancel);
+    useCheckinsStore.setState({ historyBefore: "2026-11-01", ensureHistory });
+    try {
+      const { unmount } = render(<MainLayout />);
+      expect(ensureHistory).not.toHaveBeenCalled();
+      expect(idle).toHaveBeenCalledTimes(1);
+      idle.mock.calls[0][0]();
+      expect(ensureHistory).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(cancel).toHaveBeenCalledWith(123);
+    } finally {
+      vi.unstubAllGlobals();
+      useCheckinsStore.setState(original);
+    }
+  });
+
+  it("blocks incomplete stats and retries a failed history read", async () => {
+    const original = useCheckinsStore.getState();
+    const ensureHistory = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(async () => useCheckinsStore.setState({ historyBefore: null }));
+    useCheckinsStore.setState({ historyBefore: "2026-11-01", ensureHistory });
+    try {
+      render(<MainLayout />);
+      expect(ensureHistory).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "统计" }));
+      expect(screen.queryByRole("heading", { name: "统计" })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: /点击重试/ }));
+      expect(await screen.findByRole("heading", { name: "统计" })).toBeVisible();
+    } finally {
+      useCheckinsStore.setState(original);
+    }
   });
 
   it("switches between all six views", () => {

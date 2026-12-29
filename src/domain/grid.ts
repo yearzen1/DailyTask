@@ -3,7 +3,6 @@ import { isRetiredPhase, taskLifecycle } from "./lifecycle";
 import { namePeriodsOf } from "./names";
 import {
   DEFAULT_TASK_TYPES,
-  descendantTypeIds,
   flattenTypeTree,
   resolveTaskTypeId,
   resolveTaskTypes,
@@ -107,18 +106,20 @@ export function groupTasks(
 ): GridGroups {
   const tree = resolveTaskTypes(types);
   const flat = flattenTypeTree(tree);
-  const known = new Set(flat.map((node) => node.type.id));
+  const paths = new Map(flat.map((node) => [node.type.id, node.path]));
   const sorted = sortedTasksByType(tasks, tree);
   const directRows = new Map<string, GridRow[]>();
-  const activeGroup = new Map<string, string>();
+  const counts = new Map<string, number>();
   const disabled: GridRow[] = [];
 
   for (const task of sorted) {
     const retired = isRetired(task, today);
     const rawId = resolveTaskTypeId(task);
-    const groupId = known.has(rawId) ? rawId : task.category;
+    const groupId = paths.has(rawId) ? rawId : task.category;
     if (!retired) {
-      activeGroup.set(task.id, groupId);
+      for (const ancestor of paths.get(groupId) ?? []) {
+        counts.set(ancestor.id, (counts.get(ancestor.id) ?? 0) + 1);
+      }
     }
 
     // 当前名称段在最上面，历史段按时间倒序紧随其后。
@@ -153,13 +154,7 @@ export function groupTasks(
 
   const typeGroups: GridTypeGroup[] = [];
   for (const node of flat) {
-    const subtree = descendantTypeIds(tree, node.type.id);
-    let count = 0;
-    for (const groupId of activeGroup.values()) {
-      if (subtree.has(groupId)) {
-        count += 1;
-      }
-    }
+    const count = counts.get(node.type.id) ?? 0;
     if (count === 0) {
       continue;
     }

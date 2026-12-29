@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   deleteCheckin,
   listCheckins,
+  listCheckinsBefore,
   setCheckinNote,
   setCheckinValue,
   upsertCheckin,
@@ -16,7 +17,9 @@ import { enqueueWrite } from "../shared/queue";
 export interface CheckinsState {
   byKey: Map<string, Checkin>;
   loaded: boolean;
-  hydrate: (checkins: Checkin[]) => void;
+  historyBefore: string | null;
+  hydrate: (checkins: Checkin[], historyBefore?: string) => void;
+  ensureHistory: () => Promise<void>;
   /** 跨窗口收到失效信号后重查；只替换数据，不再回发事件。 */
   reload: () => Promise<void>;
   /** status = null 表示清空该格。 */
@@ -43,14 +46,26 @@ export const useCheckinsStore = create<CheckinsState>()((set, get) => ({
   byKey: new Map(),
   loaded: false,
 
-  hydrate: (checkins) =>
-    set({ byKey: toCheckinMapFromArray(checkins), loaded: true }),
+  historyBefore: null,
+  hydrate: (checkins, historyBefore) =>
+    set({ byKey: toCheckinMapFromArray(checkins), loaded: true, historyBefore: historyBefore ?? null }),
 
-  reload: async () => {
+  // 与写入及跨窗口重查排队，避免重复请求或用较早的快照覆盖新打卡。
+  ensureHistory: () => enqueueWrite(async () => {
+    const cutoff = get().historyBefore;
+    if (!cutoff) return;
+    const older = await listCheckinsBefore(await getDb(), cutoff);
+    if (get().historyBefore !== cutoff) return;
+    const byKey = toCheckinMapFromArray(older);
+    for (const [key, row] of get().byKey) byKey.set(key, row);
+    set({ byKey, historyBefore: null });
+  }),
+
+  reload: () => enqueueWrite(async () => {
     const db = await getDb();
-    const checkins = await listCheckins(db);
+    const checkins = await listCheckins(db, get().historyBefore ?? undefined);
     set({ byKey: toCheckinMapFromArray(checkins), loaded: true });
-  },
+  }),
 
   setStatus: (taskId, date, status) => {
     const key = checkinKey(taskId, date);

@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { initApp, type AppData } from "./app/init";
 import { startDayRollover } from "./app/dayRollover";
 import { startCrossWindowSync } from "./app/sync";
-import App from "./App";
+import { loadWindowView } from "./windowView";
 import { rotateDailyBackup } from "./db/backup";
 import { prepareWidgetStartup } from "./windows/widget/capsule";
 import { useCheckinsStore } from "./stores/checkinsStore";
@@ -16,15 +16,13 @@ import { setLocale, t } from "./shared/i18n";
 import { useTodosStore } from "./stores/todosStore";
 import { applyTheme } from "./ui/theme";
 import { windowTarget } from "./windows/windowTarget";
-import { Widget } from "./windows/widget/Widget";
-import { WidgetMenuWindow } from "./windows/widget/WidgetMenuWindow";
 import "./styles.css";
 
 function hydrate(data: AppData): void {
   useSettingsStore.getState().hydrate(data.settings);
   useTasksStore.getState().hydrate(data.tasks);
   useTaskTypesStore.getState().hydrate(data.taskTypes);
-  useCheckinsStore.getState().hydrate(data.checkins);
+  useCheckinsStore.getState().hydrate(data.checkins, data.historyBefore);
   useTodosStore.getState().hydrate(data.todos);
 }
 
@@ -55,22 +53,18 @@ const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement,
 );
 
-// 菜单窗口只画菜单：不初始化数据库、不注册跨窗同步。数据由挂件窗口通过 Rust 带过来。
-if (target === "widget-menu") {
-  root.render(
-    <React.StrictMode>
-      <WidgetMenuWindow />
-    </React.StrictMode>,
-  );
-} else {
+if (target !== "widget-menu") {
   root.render(
     <main className="flex h-full items-center justify-center text-sm text-stone-500">
       {t("app.loading")}
     </main>,
   );
+}
 
-  void initApp()
-    .then((data) => {
+// 菜单数据由 Rust 传入，不启动数据库或跨窗同步。
+void Promise.all([loadWindowView(target), target === "widget-menu" ? null : initApp()])
+  .then(([View, data]) => {
+    if (data) {
       hydrate(data);
       setLocale(data.settings.language);
       applyTheme(data.settings.theme);
@@ -84,19 +78,19 @@ if (target === "widget-menu") {
       void startCrossWindowSync().catch((error: unknown) => {
         console.error("[sync] 跨窗口同步启动失败", error);
       });
-      root.render(
-        <React.StrictMode>
-          {target === "widget" ? <Widget /> : <App />}
-        </React.StrictMode>,
-      );
-    })
-    .catch((error: unknown) => {
-      console.error("[init] 初始化失败", error);
-      root.render(
-        <main className="flex h-full flex-col items-center justify-center gap-2 text-sm text-red-600">
-          <p>{t("app.initFailed")}</p>
-          <p className="text-stone-500">{t("app.initFailedHint")}</p>
-        </main>,
-      );
-    });
-}
+    }
+    root.render(
+      <React.StrictMode>
+        <View />
+      </React.StrictMode>,
+    );
+  })
+  .catch((error: unknown) => {
+    console.error("[init] 初始化失败", error);
+    root.render(
+      <main className="flex h-full flex-col items-center justify-center gap-2 text-sm text-red-600">
+        <p>{t("app.initFailed")}</p>
+        <p className="text-stone-500">{t("app.initFailedHint")}</p>
+      </main>,
+    );
+  });

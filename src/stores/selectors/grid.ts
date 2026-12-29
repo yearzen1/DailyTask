@@ -45,9 +45,24 @@ export function buildGridData(
   types: readonly TaskType[] = DEFAULT_TASK_TYPES,
 ): GridData {
   const today = logicalToday(now, settings.dayStartHour);
-  const axis = buildDateAxis(tasks, today);
-  const groups = groupTasks(tasks, today, types);
-  const cycles = buildCycleIndex(resolveTaskTypes(types));
+  return projectGrid(gridStructure(tasks, today, types), checkins, settings);
+}
+
+function gridStructure(tasks: Task[], today: string, types: readonly TaskType[]) {
+  return {
+    tasks, today, types: [...types],
+    axis: buildDateAxis(tasks, today),
+    groups: groupTasks(tasks, today, types),
+    cycles: buildCycleIndex(resolveTaskTypes(types)),
+  };
+}
+
+function projectGrid(
+  structure: ReturnType<typeof gridStructure>,
+  checkins: Map<string, Checkin>,
+  settings: Settings,
+): GridData {
+  const { today, tasks, types, axis, groups, cycles } = structure;
   const states = new Map<string, CellState>();
 
   const cellState = (row: GridRow, date: string): CellState => {
@@ -73,7 +88,7 @@ export function buildGridData(
   return {
     today,
     tasks,
-    types: [...types],
+    types,
     axis,
     groups,
     settings,
@@ -90,8 +105,10 @@ export function useGridData(): GridData {
   const settings = useSettingsStore((state) => state.settings);
   const now = useDayNow();
 
-  return useMemo(
-    () => buildGridData(tasks, checkins, settings, now, types),
-    [tasks, types, checkins, settings, now],
+  const today = logicalToday(now, settings.dayStartHour);
+  const structure = useMemo(
+    () => gridStructure(tasks, today, types),
+    [tasks, today, types],
   );
+  return useMemo(() => projectGrid(structure, checkins, settings), [structure, checkins, settings]);
 }

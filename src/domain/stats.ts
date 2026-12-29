@@ -1,4 +1,3 @@
-import { isTaskApplicable } from "./applicability";
 import type { CycleIndex } from "./cycle";
 import { addDays } from "./date";
 import { checkinKey } from "./keys";
@@ -37,9 +36,23 @@ export function taskStreak(
   range?: DateRange,
   cycles?: CycleIndex,
 ): number {
+  return taskMetrics(task, checkins, today, settings, range, cycles, "streak").streak;
+}
+
+/** 同一名称段只遍历一次；共享的前一天映射只在本次统计中有效。 */
+export function taskMetrics(
+  task: Task,
+  checkins: Map<string, Checkin>,
+  today: string,
+  settings: Settings,
+  range?: DateRange,
+  cycles?: CycleIndex,
+  mode: "both" | "streak" | "rate" = "both",
+  previousDays?: Map<string, string>,
+): { streak: number; rate: number } {
   const earliest = earliestStart(task);
   if (earliest === null) {
-    return 0;
+    return { streak: 0, rate: 0 };
   }
 
   const from =
@@ -47,25 +60,30 @@ export function taskStreak(
   let date =
     range && range.end < today ? range.end : today;
   let streak = 0;
+  let counting = mode !== "rate";
+  let done = 0;
+  let missed = 0;
+  const window = mode === "streak" ? 0 : STATS_WINDOW;
   for (let i = 0; i < MAX_LOOKBACK_DAYS && date >= from; i += 1) {
-    if (isTaskApplicable(task, date, cycles)) {
-      const state = projectCell(
-        task,
-        date,
-        checkins.get(checkinKey(task.id, date)),
-        settings,
-        today,
-        cycles,
-      );
-      if (state === "done") {
-        streak += 1;
-      } else if (state === "missed") {
-        break;
-      }
+    const state = projectCell(
+      task, date, checkins.get(checkinKey(task.id, date)), settings, today, cycles,
+    );
+    if (state === "done") {
+      if (counting) streak++;
+      if (i < window) done++;
+    } else if (state === "missed") {
+      counting = false;
+      if (i < window) missed++;
     }
-    date = addDays(date, -1);
+    if ((!counting && i + 1 >= window) || date === from) break;
+    let previous = previousDays?.get(date);
+    if (!previous) {
+      previous = addDays(date, -1);
+      previousDays?.set(date, previous);
+    }
+    date = previous;
   }
-  return streak;
+  return { streak, rate: done + missed === 0 ? 0 : done / (done + missed) };
 }
 
 /**
@@ -81,33 +99,5 @@ export function completionRate30(
   range?: DateRange,
   cycles?: CycleIndex,
 ): number {
-  let done = 0;
-  let missed = 0;
-  const anchor = range && range.end < today ? range.end : today;
-
-  for (let i = 0; i < STATS_WINDOW; i += 1) {
-    const date = addDays(anchor, -i);
-    if (range && date < range.start) {
-      break;
-    }
-    if (!isTaskApplicable(task, date, cycles)) {
-      continue;
-    }
-    const state = projectCell(
-      task,
-      date,
-      checkins.get(checkinKey(task.id, date)),
-      settings,
-      today,
-      cycles,
-    );
-    if (state === "done") {
-      done += 1;
-    } else if (state === "missed") {
-      missed += 1;
-    }
-  }
-
-  const denominator = done + missed;
-  return denominator === 0 ? 0 : done / denominator;
+  return taskMetrics(task, checkins, today, settings, range, cycles, "rate").rate;
 }

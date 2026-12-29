@@ -13,6 +13,7 @@ export const zhCN = {
   "nav.dragHint": "拖动排序，Alt + ↑/↓ 调整",
   "app.loading": "正在加载…",
   "app.initFailed": "初始化失败，请重启应用。",
+  "app.retryHistory": "历史打卡加载失败，点击重试",
   "app.initFailedHint": "详情见开发者工具控制台。",
   "tray.progress": "今日进度 {done}/{total}",
   "tray.showMain": "显示主窗口",

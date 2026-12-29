@@ -67,6 +67,14 @@ describe("diffDays", () => {
 });
 
 describe("range", () => {
+  it("keeps leap days, century boundaries and daylight saving dates consecutive", () => {
+    expect(range("2000-02-28", "2000-03-01")).toEqual(["2000-02-28", "2000-02-29", "2000-03-01"]);
+    expect(range("2100-02-28", "2100-03-01")).toEqual(["2100-02-28", "2100-03-01"]);
+    expect(diffDays("2026-03-09", "2026-03-07")).toBe(2);
+    expect(diffDays("2026-11-02", "2026-10-31")).toBe(2);
+    expect(addDays("2026-03-08", 1)).toBe("2026-03-09");
+  });
+
   it("returns an inclusive range", () => {
     expect(range("2026-11-01", "2026-11-03")).toEqual([
       "2026-11-01",

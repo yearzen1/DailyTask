@@ -80,6 +80,16 @@ checkins.set(checkinKey("v1", TODAY), checkin("v1", "done"));
 checkins.set(checkinKey("v2", TODAY), checkin("v2", "skipped"));
 
 describe("buildToday", () => {
+  it("reads each applicable checkin once for rows, subtrees and total progress", () => {
+    let reads = 0;
+    class Counted extends Map<string, Checkin> {
+      override get(key: string) { reads++; return super.get(key); }
+    }
+    const data = buildToday(tasks, new Counted(checkins), DEFAULT_SETTINGS, [], NOW);
+    expect(data.progress).toMatchObject({ applicable: 3, skipped: 1, done: 1, pending: 1 });
+    expect(reads).toBe(3);
+  });
+
   it("splits applicable tasks by category and keeps order", () => {
     const data = buildToday(tasks, checkins, DEFAULT_SETTINGS, [], NOW);
 

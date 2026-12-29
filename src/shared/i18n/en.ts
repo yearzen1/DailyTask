@@ -12,6 +12,7 @@ export const en: Messages = {
   "nav.dragHint": "Drag to reorder · Alt + ↑/↓",
   "app.loading": "Loading…",
   "app.initFailed": "Initialization failed. Please restart the app.",
+  "app.retryHistory": "Could not load check-in history. Click to retry.",
   "app.initFailedHint": "See the developer console for details.",
   "tray.progress": "Today {done}/{total}",
   "tray.showMain": "Show main window",

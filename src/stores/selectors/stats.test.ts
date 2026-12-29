@@ -37,6 +37,24 @@ function checkin(taskId: string, date: string, status: CheckinStatus): Checkin {
 }
 
 describe("buildStats", () => {
+  it("looks up each date once even when both metrics need it", () => {
+    const seen = new Set<string>();
+    class UniqueReads extends Map<string, Checkin> {
+      override get(key: string) {
+        expect(seen.has(key)).toBe(false);
+        seen.add(key);
+        return super.get(key);
+      }
+    }
+    const values = new UniqueReads();
+    for (const date of [TODAY, "2026-11-08"]) {
+      values.set(checkinKey("a", date), checkin("a", date, "done"));
+    }
+    const result = buildStats([task("a", 0)], values, DEFAULT_SETTINGS, NOW);
+    expect(result.rows[0]).toMatchObject({ streak: 1, rate: 2 / 30 });
+    expect(seen.size).toBe(30);
+  });
+
   it("keeps the task order and projects streak plus 30-day rate", () => {
     const tasks = [task("b", 1), task("a", 0)];
     const checkins = new Map<string, Checkin>([

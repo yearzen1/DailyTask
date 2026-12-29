@@ -206,6 +206,8 @@ projectCell(
 
 `dayProgress`、`taskStreak`、`completionRate30` 同样接受可选的 `CycleIndex` 作为末尾参数；选择器统一由类型列表构建一次并传入。
 
+`progressOf(items, stateOf)` 汇总已经投影的行，跳过 `none`，与 `dayProgress` 使用相同口径。统计页用 `taskMetrics` 在同一轮倒序遍历中计算连续完成天数与近 30 天完成率；遇到 missed 只停止连续计数，仍须统计窗口内的更早记录。任务表仅在任务、类型或逻辑日改变时重建分组和日期轴，打卡更新会刷新格子缓存。
+
 判定顺序：
 
 1. 不适用 → `none`

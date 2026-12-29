@@ -38,8 +38,15 @@ export function toCheckinMap(rows: CheckinRow[]): Map<string, Checkin> {
 const SELECT_COLUMNS =
   "SELECT id, task_id, date, status, value, note, updated_at FROM checkins";
 
-export async function listCheckins(db: SqlDatabase): Promise<Checkin[]> {
-  const rows = await db.select<CheckinRow[]>(SELECT_COLUMNS);
+export async function listCheckins(db: SqlDatabase, since?: string): Promise<Checkin[]> {
+  const rows = since
+    ? await db.select<CheckinRow[]>(`${SELECT_COLUMNS} WHERE date >= ?`, [since])
+    : await db.select<CheckinRow[]>(SELECT_COLUMNS);
+  return rows.map(checkinFromRow);
+}
+
+export async function listCheckinsBefore(db: SqlDatabase, date: string): Promise<Checkin[]> {
+  const rows = await db.select<CheckinRow[]>(`${SELECT_COLUMNS} WHERE date < ?`, [date]);
   return rows.map(checkinFromRow);
 }
 

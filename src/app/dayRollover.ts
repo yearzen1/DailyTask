@@ -1,4 +1,6 @@
 import { useDayStore } from "../stores/dayStore";
+import { useCheckinsStore } from "../stores/checkinsStore";
+import { logicalToday } from "../domain/date";
 import { useSettingsStore } from "../stores/settingsStore";
 
 /** 轮询间隔：逻辑日边界最多晚这么久，休眠/改系统时间也能在下一次采样纠回来。 */
@@ -12,7 +14,14 @@ export const DAY_CHECK_INTERVAL_MS = 30_000;
 export function startDayRollover(): () => void {
   const sync = () => {
     const { dayStartHour } = useSettingsStore.getState().settings;
-    useDayStore.getState().sync(new Date(), dayStartHour);
+    const now = new Date();
+    const { historyBefore, ensureHistory } = useCheckinsStore.getState();
+    if (historyBefore && logicalToday(now, dayStartHour) < historyBefore) {
+      // 系统时间回拨到预取窗口之前，补齐历史后再切换逻辑日。
+      void ensureHistory().then(sync).catch((error) => console.error("[day] 加载历史失败", error));
+      return;
+    }
+    useDayStore.getState().sync(now, dayStartHour);
   };
 
   sync();

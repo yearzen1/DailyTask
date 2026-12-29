@@ -10,7 +10,11 @@ export const DATE_FORMAT = "yyyy-MM-dd";
 
 /** 本地时区的 YYYY-MM-DD，禁止直接 toISOString()（会跳 UTC 日期）。 */
 export function formatDate(date: Date): string {
-  return format(date, DATE_FORMAT);
+  const year = date.getFullYear();
+  if (!(year >= 1000 && year <= 9999)) return format(date, DATE_FORMAT);
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return `${year}-${month < 10 ? "0" : ""}${month}-${day < 10 ? "0" : ""}${day}`;
 }
 
 /** 是否为真实存在的 YYYY-MM-DD；2026-13-01、2026/12/14 都返回 false。 */
@@ -31,16 +35,31 @@ export function addDays(date: string, days: number): string {
   return formatDate(addDaysFns(parseISO(date), days));
 }
 
+// 只缓存日历序号，不共享可变 Date。每次跨过上限清空，避免浏览历史时无界增长。
+const dayNumbers = new Map<string, number>();
+const epoch = new Date(1970, 0, 1);
+function dayNumber(date: string): number {
+  const cached = dayNumbers.get(date);
+  if (cached !== undefined) return cached;
+  const value = differenceInCalendarDays(parseISO(date), epoch);
+  if (dayNumbers.size >= 2048) dayNumbers.clear();
+  dayNumbers.set(date, value);
+  return value;
+}
+
 /** later - earlier，按日历天算，不受时分秒影响。 */
 export function diffDays(later: string, earlier: string): number {
-  return differenceInCalendarDays(parseISO(later), parseISO(earlier));
+  return dayNumber(later) - dayNumber(earlier);
 }
 
 /** 闭区间 [start, end] 的日期列表。 */
 export function range(start: string, end: string): string[] {
   const dates: string[] = [];
-  for (let date = start; date <= end; date = addDays(date, 1)) {
+  const cursor = parseISO(start);
+  for (let date = start; date <= end; date = formatDate(cursor)) {
     dates.push(date);
+    if (date === end) break;
+    cursor.setDate(cursor.getDate() + 1);
   }
   return dates;
 }

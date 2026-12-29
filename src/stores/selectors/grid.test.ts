@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_SETTINGS, type NamePeriod, type Task } from "../../domain/types";
-import { buildGridData } from "./grid";
+import { buildGridData, useGridData } from "./grid";
+import { act, renderHook } from "@testing-library/react";
+import { useCheckinsStore } from "../checkinsStore";
+import { useTasksStore } from "../tasksStore";
 
 const NOW = new Date(2026, 10, 2, 9, 0, 0);
 
@@ -25,6 +28,21 @@ function task(index: number): Task {
 }
 
 describe("buildGridData", () => {
+  it("keeps grid structure but refreshes projected cells on check-in", () => {
+    useTasksStore.setState({ tasks: [task(0)] });
+    const { result } = renderHook(useGridData);
+    const first = result.current;
+    const row = first.groups.voluntary[0];
+    expect(first.cellState(row, first.today)).toBe("pending");
+    act(() => useCheckinsStore.getState().hydrate([{
+      id: "c", taskId: row.task.id, date: first.today, status: "done",
+      value: null, note: null, updatedAt: first.today,
+    }]));
+    expect(result.current.axis).toBe(first.axis);
+    expect(result.current.groups).toBe(first.groups);
+    expect(result.current.cellState(row, first.today)).toBe("done");
+  });
+
   it("precomputes the capped 1200-column axis for 15 tasks", () => {
     const tasks = Array.from({ length: 15 }, (_, index) => task(index));
     const started = performance.now();

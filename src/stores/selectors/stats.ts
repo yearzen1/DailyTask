@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { buildCycleIndex } from "../../domain/cycle";
 import { logicalToday } from "../../domain/date";
 import { namePeriodsOf } from "../../domain/names";
-import { completionRate30, taskStreak } from "../../domain/stats";
+import { taskMetrics } from "../../domain/stats";
 import {
   DEFAULT_TASK_TYPES,
   resolveTaskTypes,
@@ -55,6 +55,7 @@ export function buildStats(
 ): StatsData {
   const today = logicalToday(now, settings.dayStartHour);
   const cycles = buildCycleIndex(resolveTaskTypes(types));
+  const previousDays = new Map<string, string>();
   const rows = [...tasks]
     .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt))
     .flatMap((task) => {
@@ -75,8 +76,7 @@ export function buildStats(
           namePeriod: period,
           name: period.name,
           current,
-          streak: taskStreak(task, checkins, today, settings, range, cycles),
-          rate: completionRate30(task, checkins, today, settings, range, cycles),
+          ...taskMetrics(task, checkins, today, settings, range, cycles, "both", previousDays),
         };
       });
     });

@@ -27,12 +27,8 @@ export function projectCell(
   today: string,
   cycles?: CycleIndex,
 ): CellState {
-  if (!isTaskApplicable(task, date, cycles)) {
-    return "none";
-  }
-  if (checkin) {
-    return checkin.status;
-  }
+  if (!isTaskApplicable(task, date, cycles)) return "none";
+  if (checkin) return checkin.status;
   if (date >= today) {
     return "pending";
   }
@@ -94,26 +90,23 @@ export function dayProgress(
   today: string,
   cycles?: CycleIndex,
 ): DayProgress {
+  return progressOf(tasks, (task) =>
+    projectCell(task, date, checkins.get(checkinKey(task.id, date)), settings, today, cycles),
+  );
+}
+
+/** 视图已有投影时直接汇总，避免再次查表和判断循环日程。 */
+export function progressOf<T>(items: readonly T[], stateOf: (item: T) => CellState): DayProgress {
   let done = 0;
   let missed = 0;
   let skipped = 0;
   let pending = 0;
   let applicable = 0;
 
-  for (const task of tasks) {
-    if (!isTaskApplicable(task, date, cycles)) {
-      continue;
-    }
+  for (const item of items) {
+    const state = stateOf(item);
+    if (state === "none") continue;
     applicable += 1;
-
-    const state = projectCell(
-      task,
-      date,
-      checkins.get(checkinKey(task.id, date)),
-      settings,
-      today,
-      cycles,
-    );
     switch (state) {
       case "done":
         done += 1;
@@ -126,9 +119,6 @@ export function dayProgress(
         break;
       case "pending":
         pending += 1;
-        break;
-      case "none":
-        applicable -= 1;
         break;
     }
   }

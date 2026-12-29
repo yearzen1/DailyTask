@@ -8,6 +8,7 @@ import {
 
 import type { MessageKey } from "../../shared/i18n";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { useCheckinsStore } from "../../stores/checkinsStore";
 import { useUiStore, type ViewName } from "../../stores/uiStore";
 import { useUpdateStore } from "../../stores/updateStore";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -58,9 +59,34 @@ function renderView(view: ViewName) {
   }
 }
 
+function HistoryLoader() {
+  const t = useT();
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    void useCheckinsStore.getState().ensureHistory().catch(() => setFailed(true));
+  };
+  useEffect(load, []);
+  return failed ? (
+    <button type="button" onClick={load}>{t("app.retryHistory")}</button>
+  ) : <p role="status">{t("app.loading")}</p>;
+}
+
 export function MainLayout() {
   const t = useT();
   const currentView = useUiStore((state) => state.view);
+  const partial = useCheckinsStore((state) => state.historyBefore !== null);
+  const needsHistory = currentView === "grid" || currentView === "stats";
+  useEffect(() => {
+    // 没有空闲调度 API 时保留按需加载，避免用定时器抢占交互。
+    if (!partial || needsHistory || typeof window.requestIdleCallback !== "function") return;
+    const id = window.requestIdleCallback(() => {
+      void useCheckinsStore.getState().ensureHistory().catch((error: unknown) => {
+        console.warn("[history] 预读失败，打开历史视图时重试", error);
+      });
+    });
+    return () => window.cancelIdleCallback(id);
+  }, [partial, needsHistory]);
   const setView = useUiStore((state) => state.setView);
   const hasUpdate = useUpdateStore((state) => state.available !== null);
   const settingsLoaded = useSettingsStore((state) => state.loaded);
@@ -281,7 +307,9 @@ export function MainLayout() {
       </aside>
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden p-6">
-        {renderView(currentView)}
+        {partial && needsHistory
+          ? <HistoryLoader />
+          : renderView(currentView)}
       </section>
     </div>
   );

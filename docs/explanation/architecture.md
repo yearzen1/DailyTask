@@ -69,7 +69,7 @@ flowchart LR
 - **写**：view → store action → `db/*` → 成功后更新内存 → emit `*Changed`；跨 store 的用例由 `app/*` 编排。
 - **读**：启动时一次性加载 tasks / taskTypes / checkins / todos / settings；派生值现算不落库。
 - **派生**：今日进度、格子投影、streak、类型树分组由 `domain/*` + `stores/selectors/*` 计算。
-- **启动顺序**：`app/init.ts` 串行加载 settings → tasks → taskTypes → checkins → todos，全部就绪前不渲染业务视图。
+- **启动顺序**：`app/init.ts` 先迁移旧数据并读取设置，再并行读取任务、类型、近期打卡与待办。首屏从逻辑日的前一天起读取，覆盖日界线设置调整。主窗口在首屏渲染后空闲时预读历史，挂件不预读。提前进入任务表或统计时立即请求补齐，加载成功后才显示历史视图。导出仍读取全库。
 - **跨窗口**：主窗与挂件使用同一套前端；挂件作为常驻桌面入口保留，主窗关闭时销毁较大的主 WebView，数据从 SQLite 重新加载。
 - **权限边界**：只有 `db/*` 允许出现 SQL；`domain/*` 不 import Tauri / React / db。
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deleteCheckin, setCheckinValue, upsertCheckin } from "../db/checkins";
+import { deleteCheckin, listCheckinsBefore, setCheckinValue, upsertCheckin } from "../db/checkins";
 import { emitCheckinsChanged } from "../shared/events";
 import { useCheckinsStore } from "./checkinsStore";
 import type { Checkin } from "../domain/types";
@@ -10,6 +10,7 @@ vi.mock("../db/client", () => ({
 }));
 
 vi.mock("../db/checkins", () => ({
+  listCheckinsBefore: vi.fn(),
   upsertCheckin: vi.fn(async (_db: unknown, input: Checkin) => ({
     id: "c1",
     taskId: input.taskId,
@@ -49,6 +50,20 @@ const checkin: Checkin = {
 };
 
 describe("useCheckinsStore", () => {
+  it("adds older history once without replacing today's edits", async () => {
+    const old = { ...checkin, id: "old", date: "2020-01-01" };
+    vi.mocked(listCheckinsBefore).mockResolvedValue([old]);
+    const store = useCheckinsStore.getState();
+    store.hydrate([checkin], "2026-11-01");
+    expect(useCheckinsStore.getState().historyBefore).toBe("2026-11-01");
+    await store.setStatus("t1", checkin.date, "skipped");
+    await Promise.all([store.ensureHistory(), store.ensureHistory()]);
+    expect(listCheckinsBefore).toHaveBeenCalledTimes(1);
+    expect(useCheckinsStore.getState().byKey.get("t1|2026-11-02")?.status).toBe("skipped");
+    expect(useCheckinsStore.getState().byKey.get("t1|2020-01-01")).toEqual(old);
+    expect(useCheckinsStore.getState().historyBefore).toBeNull();
+  });
+
   beforeEach(() => {
     vi.mocked(upsertCheckin).mockClear();
     vi.mocked(deleteCheckin).mockClear();

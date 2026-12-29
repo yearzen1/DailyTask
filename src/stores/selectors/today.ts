@@ -13,15 +13,13 @@ import { diffDays, logicalToday } from "../../domain/date";
 import { checkinKey } from "../../domain/keys";
 import {
   combineProgress,
-  dayProgress,
-  projectCell,
+  progressOf,
   type CellState,
   type DayProgress,
 } from "../../domain/settle";
 import type { Checkin, Settings, Task, TaskType, Todo } from "../../domain/types";
 import {
   DEFAULT_TASK_TYPES,
-  descendantTypeIds,
   flattenTypeTree,
   resolveTaskTypeId,
   resolveTaskTypes,
@@ -145,7 +143,6 @@ export function buildToday(
   const today = logicalToday(now, settings.dayStartHour);
   const tree = resolveTaskTypes(types);
   const flat = flattenTypeTree(tree);
-  const known = new Set(flat.map((node) => node.type.id));
   const cycles = buildCycleIndex(tree);
   const rows: TodayTask[] = sortedTasksByType(
     applicableTasks(tasks, today, cycles),
@@ -157,55 +154,38 @@ export function buildToday(
     const deadline = interval?.end ?? null;
     return {
       task,
-      state: projectCell(task, today, checkin, settings, today, cycles),
+      state: checkin?.status ?? "pending",
       value: checkin?.value ?? null,
       deadline,
       deadlineDays: deadline === null ? null : diffDays(deadline, today),
     };
   });
 
-  /** 旧数据只有 category 或类型被删时，回退到内置根类型。 */
-  const groupIdOf = (row: TodayTask): string => {
-    const id = resolveTaskTypeId(row.task);
-    return known.has(id) ? id : row.task.category;
-  };
-  const pathById = new Map(flat.map((node) => [node.type.id, node.path]));
-
-  const rootCategoryOf = (row: TodayTask): "voluntary" | "forced" => {
-    const root = pathById.get(groupIdOf(row))?.[0];
-    return root?.systemKey === "forced" ? "forced" : "voluntary";
-  };
-
-  const groups: TodayTypeGroup[] = [];
+  const byType = new Map<string, TodayTypeGroup>(
+    flat.map(({ type, depth, path }) => [
+      type.id, { type, depth, path, rows: [], stat: { done: 0, total: 0 } },
+    ]),
+  );
+  const voluntary: TodayTask[] = [];
+  const forced: TodayTask[] = [];
   const included = new Set<string>();
-  for (const node of flat) {
-    const subtree = descendantTypeIds(tree, node.type.id);
-    const subtreeRows = rows.filter((row) => subtree.has(groupIdOf(row)));
-    if (subtreeRows.length === 0) {
-      continue;
+  for (const row of rows) {
+    const group = byType.get(resolveTaskTypeId(row.task)) ?? byType.get(row.task.category);
+    const rootRows = group?.path[0]?.systemKey === "forced" ? forced : voluntary;
+    rootRows.push(row);
+    if (!group) continue;
+    group.rows.push(row);
+    for (const ancestor of group.path) {
+      // 即使整组都是 skipped 也要显示组头。
+      included.add(ancestor.id);
+      if (row.state === "skipped") continue;
+      const stat = byType.get(ancestor.id)!.stat;
+      stat.total++;
+      if (row.state === "done") stat.done++;
     }
-    included.add(node.type.id);
-    groups.push({
-      type: node.type,
-      depth: node.depth,
-      path: node.path,
-      rows: rows.filter((row) => groupIdOf(row) === node.type.id),
-      stat: statOf(subtreeRows),
-    });
   }
-
-  const typeStats = flat
-    .filter((node) => node.depth === 0 && included.has(node.type.id))
-    .map((node) => {
-      const group = groups.find((item) => item.type.id === node.type.id);
-      return {
-        type: node.type,
-        stat: group?.stat ?? { done: 0, total: 0 },
-      };
-    });
-
-  const voluntary = rows.filter((row) => rootCategoryOf(row) === "voluntary");
-  const forced = rows.filter((row) => rootCategoryOf(row) === "forced");
+  const groups = [...byType.values()].filter((group) => included.has(group.type.id));
+  const typeStats = groups.filter(({ depth }) => depth === 0).map(({ type, stat }) => ({ type, stat }));
 
   // 当天完成的待办保留在列表里（打勾不消失），次日自动移除。
   const dueByDate = dueTodosFor(todos, today, settings);
@@ -228,10 +208,7 @@ export function buildToday(
     forced,
     groups,
     typeStats,
-    progress: combineProgress(
-      dayProgress(tasks, checkins, today, settings, today, cycles),
-      todoStat,
-    ),
+    progress: combineProgress(progressOf(rows, (row) => row.state), todoStat),
     voluntaryStat: statOf(voluntary),
     forcedStat: statOf(forced),
     todoStat,
