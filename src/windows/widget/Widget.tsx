@@ -26,6 +26,7 @@ import {
   type TodayTypeGroup,
 } from "../../stores/selectors/today";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { TaskSort } from "../TaskSort";
 import { useTodosStore } from "../../stores/todosStore";
 import { CopyToast } from "../../ui/CopyToast";
 import { typeColorVar, typeDisplayName } from "../../ui/taskType";
@@ -76,7 +77,7 @@ function transitionDuration(ms: number): number {
  */
 export function Widget() {
   const t = useT();
-  const data = useTodayData();
+  const data = useTodayData("widgetSort");
   const setStatus = useCheckinsStore((state) => state.setStatus);
   const setValue = useCheckinsStore((state) => state.setValue);
   const setTodoDone = useTodosStore((state) => state.setDone);
@@ -589,13 +590,24 @@ export function Widget() {
                 ) : null}
               </div>
             </div>
+            <TaskSort field="widgetSort" />
           </div>
 
           <div
             data-widget-scroll
             className="widget-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5"
           >
-            {rowCount === 0 ? (
+            {data.difficultyGroup ? (
+              data.difficultyGroup.rows.map((row) => (
+                <WidgetTaskRow
+                  key={row.task.id}
+                  row={row}
+                  onCycle={() => cycle(row)}
+                  onValue={(value) => saveValue(row, value)}
+                  onMenu={(event) => openTaskMenu(row, event)}
+                />
+              ))
+            ) : rowCount === 0 ? (
               <p className="m-0 py-2 text-center text-[11px] text-[var(--color-text-muted)]">
                 {t("today.empty")}
               </p>

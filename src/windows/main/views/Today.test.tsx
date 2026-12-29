@@ -59,6 +59,17 @@ describe("Today due todos", () => {  beforeEach(() => {
     useTodosStore.setState({ setDone: originalSetDone });
   });
 
+  it("shows applicable tasks easiest first independently of widget and todos", () => {
+    useTasksStore.setState({ tasks: [task(), { ...task(), id: "t2", category: "forced", name: "开会" }] });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, todaySort: "difficulty", difficultyOrder: ["deleted", "t2", "t1"] } });
+    const { container } = render(<Today />);
+    expect(screen.getByLabelText("任务排序")).toHaveValue("difficulty");
+    expect(container.querySelector("[data-status]")).toHaveTextContent("开会");
+    expect(screen.getByText("交房租")).toBeInTheDocument();
+    act(() => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, widgetSort: "difficulty" } }));
+    expect(container.querySelector("[data-status]")).toHaveTextContent("引体向上");
+  });
+
   it("renders overdue before today in one block and keeps done-today items", () => {
     const { container } = render(<Today />);
 

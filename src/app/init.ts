@@ -1,4 +1,5 @@
-import { getSettings } from "../db/settings";
+import { getSettings, setSetting } from "../db/settings";
+import { sortedTasksByType } from "../domain/taskTypes";
 import type { SqlDatabase } from "../db/client";
 import { migrateLegacyRotationGroups } from "../db/legacyRotation";
 import { listCheckins } from "../db/checkins";
@@ -31,6 +32,10 @@ export async function loadAppData(db: SqlDatabase): Promise<AppData> {
   const settings = await getSettings(db);
   const tasks = await listTasks(db);
   const taskTypes = await listTaskTypes(db);
+  if (settings.difficultyOrder === null) {
+    settings.difficultyOrder = sortedTasksByType(tasks, taskTypes).map((task) => task.id);
+    await setSetting(db, "difficultyOrder", settings.difficultyOrder);
+  }
   const checkins = await listCheckins(db);
   const todos = await listTodos(db);
   return { settings, tasks, taskTypes, checkins, todos };

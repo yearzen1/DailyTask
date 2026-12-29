@@ -93,6 +93,7 @@ import {
 } from "../../../ui/taskType";
 import { useT } from "../../../ui/useT";
 import { TaskTypePicker } from "./TaskTypePicker";
+import { DifficultyList } from "./DifficultyList";
 import { useColumnResize } from "./useColumnResize";
 
 const CARD =
@@ -182,6 +183,7 @@ export default function Manage() {
   } | null>(null);
   const [armedId, setArmedId] = useState<string | null>(null);
   const [disabledOpen, setDisabledOpen] = useState(false);
+  const [ranking, setRanking] = useState(false);
   const tableRef = useRef<HTMLTableElement | null>(null);
   const holdTimer = useRef<number | null>(null);
   const pressRef = useRef<{
@@ -531,6 +533,13 @@ export default function Manage() {
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
+            onClick={() => setRanking(!ranking)}
+            className="h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium hover:bg-[var(--state-hover)]"
+          >
+            {t(ranking ? "sort.back" : "sort.rank")}
+          </button>
+          <button
+            type="button"
             data-manage-new
             onClick={() => setCreating("single")}
             className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-[var(--color-green-solid)] px-3 text-xs font-semibold text-[var(--color-on-green)] hover:brightness-95 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
@@ -581,6 +590,9 @@ export default function Manage() {
         </div>
       </header>
 
+      {ranking ? (
+        <DifficultyList tasks={tasks} types={tree} />
+      ) : (
       <section className={`${CARD} min-h-0 flex-1 overflow-auto`}>
         <table
           ref={tableRef}
@@ -718,6 +730,7 @@ export default function Manage() {
           </tbody>
         </table>
       </section>
+      )}
 
       {menu && menuType ? (
         <MenuSurface

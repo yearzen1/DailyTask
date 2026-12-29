@@ -14,6 +14,13 @@ const noopDb: SqlDatabase = {
 };
 
 describe("sanitizeSettings", () => {
+  it("restores independent sort modes and validates the shared ranking", () => {
+    expect(sanitizeSettings({
+      todaySort: "difficulty", widgetSort: "invalid", difficultyOrder: ["b", "a"],
+    })).toMatchObject({ todaySort: "difficulty", widgetSort: "type", difficultyOrder: ["b", "a"] });
+    expect(sanitizeSettings({ widgetSort: "difficulty", difficultyOrder: [1] }))
+      .toMatchObject({ widgetSort: "difficulty", todaySort: "type", difficultyOrder: null });
+  });
   it("falls back to defaults when storage is empty", () => {
     expect(sanitizeSettings({})).toEqual(DEFAULT_SETTINGS);
   });

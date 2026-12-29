@@ -8,6 +8,7 @@ import {
   currentInterval,
 } from "../../domain/applicability";
 import { buildCycleIndex } from "../../domain/cycle";
+import { byDifficulty } from "../../domain/difficulty";
 import { diffDays, logicalToday } from "../../domain/date";
 import { checkinKey } from "../../domain/keys";
 import {
@@ -69,6 +70,7 @@ export interface DueTodoItem {
 }
 
 export interface TodayData {
+  difficultyGroup: Pick<TodayTypeGroup, "rows" | "stat" | "depth"> | null;
   today: string;
   dateLabel: string;
   /** 兼容旧视图：两个内置根类型下的全部任务。 */
@@ -138,6 +140,7 @@ export function buildToday(
   todos: Todo[],
   now: Date,
   types: readonly TaskType[] = DEFAULT_TASK_TYPES,
+  sort = settings.todaySort,
 ): TodayData {
   const today = logicalToday(now, settings.dayStartHour);
   const tree = resolveTaskTypes(types);
@@ -209,6 +212,11 @@ export function buildToday(
   const todoStat = todoStatOf(dueTodos);
 
   return {
+    difficultyGroup: sort === "difficulty" && rows.length > 0 ? {
+      rows: byDifficulty(rows, settings.difficultyOrder, (row) => row.task),
+      stat: statOf(rows),
+      depth: 0,
+    } : null,
     today,
     dateLabel: format(parseISO(today), "MM/dd EEEE", {
       locale: dateLocale(settings.language),
@@ -230,7 +238,7 @@ export function buildToday(
   };
 }
 
-export function useTodayData(): TodayData {
+export function useTodayData(field: "todaySort" | "widgetSort" = "todaySort"): TodayData {
   const tasks = useTasksStore((state) => state.tasks);
   const types = useTaskTypesStore((state) => state.types);
   const checkins = useCheckinsStore((state) => state.byKey);
@@ -239,7 +247,7 @@ export function useTodayData(): TodayData {
   const now = useDayNow();
 
   return useMemo(
-    () => buildToday(tasks, checkins, settings, todos, now, types),
-    [tasks, types, checkins, settings, todos, now],
+    () => buildToday(tasks, checkins, settings, todos, now, types, settings[field]),
+    [tasks, types, checkins, settings, todos, now, field],
   );
 }

@@ -57,6 +57,32 @@ afterEach(() => {
 });
 
 describe("restart persistence", () => {
+  it("seeds difficulty by type once and restores the user's order and separate modes", async () => {
+    tempDir = mkdtempSync(join(tmpdir(), "dailytask-"));
+    const file = join(tempDir, "dailytask.db");
+    const first = openDb(file, true);
+    const forced = await createTask(first.db, {
+      name: "开会", category: "forced", startDate: "2026-11-01",
+    });
+    const voluntary = await createTask(first.db, {
+      name: "跑步", category: "voluntary", startDate: "2026-11-01",
+    });
+    const initial = await loadAppData(first.db);
+    const order = [forced.id, voluntary.id];
+    await setSetting(first.db, "difficultyOrder", order);
+    await setSetting(first.db, "todaySort", "difficulty");
+    await setSetting(first.db, "widgetSort", "type");
+    first.close();
+
+    const second = openDb(file, false);
+    const restored = await loadAppData(second.db);
+    second.close();
+    expect(initial.settings.difficultyOrder).toEqual([voluntary.id, forced.id]);
+    expect(restored.settings).toMatchObject({
+      difficultyOrder: order, todaySort: "difficulty", widgetSort: "type",
+    });
+  });
+
   it("loads tasks, checkins, todos and settings back after reopening the DB", async () => {
     tempDir = mkdtempSync(join(tmpdir(), "dailytask-"));
     const file = join(tempDir, "dailytask.db");

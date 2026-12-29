@@ -254,6 +254,20 @@ describe("Widget", () => {
     }
   });
 
+  it("ranks across groups, appends unranked tasks and changes only widget sort", () => {
+    const original = useSettingsStore.getState().update;
+    const update = vi.fn(async () => undefined);
+    useSettingsStore.setState({ update, settings: { ...DEFAULT_SETTINGS, widgetSort: "difficulty", difficultyOrder: ["t4", "t2"] } });
+    try {
+      const { container } = render(<Widget />);
+      expect(container.querySelector("[data-widget-scroll]")?.textContent).toMatch(/交周报.*开会.*跑步.*背单词.*交房租/s);
+      fireEvent.change(screen.getByLabelText("任务排序"), { target: { value: "type" } });
+      expect(update).toHaveBeenCalledWith({ widgetSort: "type" });
+    } finally {
+      useSettingsStore.setState({ update: original });
+    }
+  });
+
   it("renders the full today content: progress, groups, all tasks and todos", () => {
     render(<Widget />);
 

@@ -29,6 +29,12 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
   const dayStartHour = raw.dayStartHour;
 
   return {
+    todaySort: raw.todaySort === "difficulty" ? "difficulty" : "type",
+    widgetSort: raw.widgetSort === "difficulty" ? "difficulty" : "type",
+    difficultyOrder: Array.isArray(raw.difficultyOrder) &&
+      raw.difficultyOrder.every((id) => typeof id === "string")
+      ? raw.difficultyOrder
+      : null,
     theme:
       typeof theme === "string" && THEMES.includes(theme as Theme)
         ? (theme as Theme)

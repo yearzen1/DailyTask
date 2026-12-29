@@ -11,7 +11,8 @@ tasks, a floating widget, and a spreadsheet-style grid. Windows only.
 
 - **Daily check-ins** — done / missed / skip today, optional free-form values.
 - **Intervals** — pause and resume a task without rewriting history; repeat every N days.
-- **Today** — progress ring, nested task-type groups, due todos.
+- **Today and widget** — each remembers its own choice of nested type groups (default) or easiest first. Due todos stay separate.
+- **Difficulty order** — in task management, select **Rank by difficulty** and drag the handles or focus one and press Alt + ↑/↓. Changes save automatically across types. New tasks go last.
 - **Widget** — always-on-top card sharing the main window palette; click to cycle states.
 - **Grid** — date columns, sticky headers, keyboard navigation, nested type groups, filters, zoom.
 - **Task types** — create your own nested types; voluntary/forced are the two built-in defaults.

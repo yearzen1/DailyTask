@@ -25,6 +25,7 @@ import { ProgressRing } from "../../../ui/ProgressRing";
 import { typeColorVar, typeDisplayName } from "../../../ui/taskType";
 import { useCopyFeedback } from "../../../ui/useCopyFeedback";
 import { useT } from "../../../ui/useT";
+import { TaskSort } from "../../TaskSort";
 
 const CARD =
   "rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]";
@@ -142,6 +143,7 @@ export default function Today() {
         <span className="text-sm text-[var(--color-text-muted)]">
           {data.dateLabel}
         </span>
+        <TaskSort field="todaySort" />
       </header>
 
       <div
@@ -179,7 +181,21 @@ export default function Today() {
       </section>
 
       <section className={`${CARD} p-2`}>
-        {data.groups.length === 0 ? (
+        {data.difficultyGroup ? (
+          <TaskGroup
+            group={data.difficultyGroup}
+            title={t("sort.difficulty")}
+            color="var(--color-green-solid)"
+            cycleDay={null}
+            open={!collapsed.has("sort:difficulty")}
+            hidden={false}
+            onToggle={() => toggleSection("sort:difficulty")}
+            onToggleRow={toggle}
+            onSkip={toggleSkip}
+            onValue={saveValue}
+            onMenu={(row, event) => openMenu("task", row.task.name, event)}
+          />
+        ) : data.groups.length === 0 ? (
           <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">
             {t("today.empty")}
           </p>
@@ -398,7 +414,7 @@ function TaskGroup({
   onValue,
   onMenu,
 }: {
-  group: TodayTypeGroup;
+  group: Pick<TodayTypeGroup, "rows" | "stat" | "depth">;
   title: string;
   color: string;
   cycleDay: string | null;

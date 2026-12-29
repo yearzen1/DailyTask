@@ -119,6 +119,9 @@ export interface Todo {
 }
 
 export interface Settings {
+  todaySort: "type" | "difficulty";
+  widgetSort: "type" | "difficulty";
+  difficultyOrder: string[] | null;
   theme: Theme;
   language: Language;
   gridZoom: number;
@@ -133,6 +136,9 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  todaySort: "type",
+  widgetSort: "type",
+  difficultyOrder: null,
   theme: "system",
   language: "system",
   gridZoom: 32,
