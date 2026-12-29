@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkinKey } from "../../domain/keys";
@@ -278,6 +278,21 @@ describe("Widget", () => {
     expect(list.textContent).toMatch(/交房租.*买猫粮/s);
   });
 
+  it("keeps the progress summary compact and reveals category counts on demand", () => {
+    render(<Widget />);
+    const summary = screen.getByRole("button", { name: /展开分类进度/ });
+    expect(summary).toHaveAttribute("aria-expanded", "false");
+    expect(within(summary).getByText("1 / 5")).toHaveClass("whitespace-nowrap");
+    expect(within(summary).getByText("20%")).toBeVisible();
+    expect(within(summary).getByText("还剩 3 项")).toBeVisible();
+    expect(screen.queryByTitle("待办")).not.toBeInTheDocument();
+    fireEvent.click(summary);
+    expect(screen.getByTitle("待办").parentElement).toHaveTextContent("0 / 2");
+    expect(screen.getByLabelText("任务排序")).toBeVisible();
+    fireEvent.click(summary);
+    expect(summary).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("renders the full today content: progress, groups, all tasks and todos", () => {
     render(<Widget />);
 
@@ -293,8 +308,10 @@ describe("Widget", () => {
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
 
     // 待办计入总完成率，并在汇总区和组头显示 x/n。
-    expect(screen.getByText(/待办 0 \/ 2/)).toBeInTheDocument();
-    expect(screen.getByText("0 / 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /展开分类进度/ }));
+    expect(screen.getByTitle("待办").parentElement).toHaveTextContent("0 / 2");
+    expect(screen.getAllByText("0 / 2")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /折叠分类进度/ }));
 
     expect(
       screen.getByRole("button", { name: "切换 跑步 状态" }),

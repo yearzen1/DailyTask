@@ -340,6 +340,7 @@ export const zhCN = {
   "widget.editValue": "编辑 {task} 的记录值",
   "widget.expand": "展开主窗口",
   "widget.pin": "置顶",
+  "widget.breakdown": "分类进度",
   "widget.unpin": "取消置顶",
   "widget.collapse": "收起挂件",
   "widget.expandCapsule": "展开挂件，今日进度 {done}/{total}",

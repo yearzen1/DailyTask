@@ -339,6 +339,7 @@ export const en: Messages = {
   "widget.editValue": "Edit recorded value for {task}",
   "widget.expand": "Open main window",
   "widget.pin": "Keep on top",
+  "widget.breakdown": "progress by category",
   "widget.unpin": "Stop keeping on top",
   "widget.collapse": "Collapse widget",
   "widget.expandCapsule": "Expand widget, today {done}/{total}",

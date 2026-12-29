@@ -85,6 +85,7 @@ export function Widget() {
   const theme = useSettingsStore((state) => state.settings.theme);
   const updateSettings = useSettingsStore((state) => state.update);
   const [collapsed, setCollapsed] = useState(readCollapsedPreference);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [side, setSide] = useState<WidgetSide>(readSidePreference);
   const [fadingOut, setFadingOut] = useState<"capsule" | "panel" | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
@@ -352,6 +353,10 @@ export function Widget() {
         ? t("today.remaining", { count: data.progress.pending })
         : t("today.allDone");
   const { dueTodos } = data;
+  const hasDetails = data.typeStats.length > 0 || data.todoStat.total > 0;
+  const detailsLabel = t(detailsOpen ? "common.collapseSection" : "common.expandSection", {
+    section: t("widget.breakdown"),
+  });
   const ratio = total === 0 ? 0 : completed / total;
 
   const cycle = (row: TodayTask) => {
@@ -527,20 +532,26 @@ export function Widget() {
             </div>
           </header>
 
-          <div className="my-1 flex min-h-[50px] shrink-0 items-center gap-3">
-            <div
-              role="img"
-              aria-label={t("progress.aria", { done: completed, total })}
-              className="relative size-10 shrink-0"
+          <div className="mb-1 shrink-0 border-b border-[var(--color-divider)] pb-2 pt-1">
+            <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={!hasDetails}
+              aria-expanded={hasDetails ? detailsOpen : undefined}
+              aria-label={`${t("progress.aria", { done: completed, total })}, ${percent}%, ${statusText}${hasDetails ? `, ${detailsLabel}` : ""}`}
+              title={hasDetails ? detailsLabel : undefined}
+              onClick={() => setDetailsOpen((open) => !open)}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left enabled:cursor-pointer enabled:hover:bg-[var(--state-hover)]"
             >
-              <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+            <span className="relative grid size-11 shrink-0 place-items-center">
+              <svg viewBox="0 0 40 40" className="absolute inset-0 size-full" aria-hidden="true">
                 <circle
                   cx="20"
                   cy="20"
                   r={RING_RADIUS}
                   fill="none"
-                  stroke="color-mix(in srgb, var(--color-text) 12%, transparent)"
-                  strokeWidth="4"
+                  stroke="color-mix(in srgb, var(--color-voluntary) 16%, transparent)"
+                  strokeWidth="3"
                 />
                 <circle
                   cx="20"
@@ -548,7 +559,7 @@ export function Widget() {
                   r={RING_RADIUS}
                   fill="none"
                   stroke="var(--color-voluntary)"
-                  strokeWidth="4"
+                  strokeWidth="3"
                   strokeLinecap="round"
                   strokeDasharray={RING_CIRCUMFERENCE}
                   strokeDashoffset={RING_CIRCUMFERENCE * (1 - ratio)}
@@ -559,20 +570,26 @@ export function Widget() {
                   }}
                 />
               </svg>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex items-baseline gap-1.5">
-                <b className="text-sm tabular-nums">
+              <span className="text-[11px] font-semibold tabular-nums">{percent}%</span>
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex items-center gap-1">
+                <b className="whitespace-nowrap text-base font-semibold leading-5 tabular-nums">
                   {completed} / {total}
                 </b>
-                <span className="text-[10px] tabular-nums text-[var(--color-text-muted)]">
-                  {percent}%
-                </span>
-                <span className="truncate text-[10px] text-[var(--color-text-muted)]">
-                  · {statusText}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--color-text-muted)]">
+                {hasDetails && (
+                  <svg aria-hidden="true" viewBox="0 0 12 12" className={`size-3 text-[var(--color-text-tertiary)] ${detailsOpen ? "rotate-180" : ""}`}>
+                    <path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </span>
+              <span className="text-xs leading-4 text-[var(--color-text-tertiary)]">{statusText}</span>
+            </span>
+            </button>
+            <TaskSort field="widgetSort" />
+            </div>
+            {hasDetails && detailsOpen && (
+              <div className="widget-scroll mt-1 grid max-h-28 gap-1 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text-secondary)]">
                 {data.typeStats.map((item) => (
                   <CategoryCount
                     key={item.type.id}
@@ -589,8 +606,7 @@ export function Widget() {
                   />
                 ) : null}
               </div>
-            </div>
-            <TaskSort field="widgetSort" />
+            )}
           </div>
 
           <div
@@ -917,9 +933,10 @@ function CategoryCount({
   stat: CategoryStat;
 }) {
   return (
-    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums">
-      <i className="size-2 rounded-full" style={{ background: color }} />
-      {label} {stat.done} / {stat.total}
+    <span className="flex min-w-0 items-center gap-2 whitespace-nowrap tabular-nums">
+      <i className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+      <span>{stat.done} / {stat.total}</span>
     </span>
   );
 }
