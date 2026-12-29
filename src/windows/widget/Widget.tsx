@@ -52,9 +52,7 @@ import {
 const RING_RADIUS = 17;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const TODOS_GROUP_KEY = "__todos";
-/** 展开后等启动稳定再预热；闲置回收由 Rust 侧计时，前端只负责预热时机。 */
-const MENU_PREWARM_MS = 1200;
-/** 从胶囊展开后，等落位和首帧稳定再建菜单窗口，别和窗口 resize 抢主线程。 */
+/** 指针停留后再预热，避免空闲挂件常驻隐藏菜单。 */
 export const MENU_PREWARM_DELAY_MS = 200;
 /** 展开：面板淡入 + 胶囊淡出；收起：面板淡出 + 胶囊淡入，之后再缩窗。 */
 export const EXPAND_TRANSITION_MS = 160;
@@ -164,15 +162,6 @@ export function Widget() {
     }
   }, []);
 
-  // 展开态才预热；胶囊态不常驻菜单窗口。
-  useEffect(() => {
-    if (initialCollapsed.current) {
-      return;
-    }
-    const timer = window.setTimeout(prewarmMenu, MENU_PREWARM_MS);
-    return () => window.clearTimeout(timer);
-  }, [prewarmMenu]);
-
   // 收起成胶囊或卸载时销毁菜单窗口，把那一个渲染进程还给系统。
   useEffect(() => {
     if (!collapsed) {
@@ -253,7 +242,6 @@ export function Widget() {
         // 不记住分组折叠：每次从胶囊展开都回到全展开。
         setCollapsedGroups(new Set());
         setFadingOut("capsule");
-        schedulePrewarm();
         transitionTimer.current = window.setTimeout(() => {
           transitionTimer.current = null;
           setFadingOut(null);
@@ -266,7 +254,6 @@ export function Widget() {
         // 落位失败也要切到目标状态，否则胶囊就点不动了。
         setCollapsed(false);
         setCollapsedGroups(new Set());
-        schedulePrewarm();
         transitioning.current = false;
         window.setTimeout(flushPendingCollapse, 0);
       });
@@ -611,6 +598,8 @@ export function Widget() {
 
           <div
             data-widget-scroll
+            onPointerEnter={rowCount || dueTodos.length ? schedulePrewarm : undefined}
+            onPointerLeave={cancelPrewarm}
             className="widget-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5"
           >
             {data.difficultyGroup ? (

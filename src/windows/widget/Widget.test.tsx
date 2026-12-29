@@ -612,14 +612,21 @@ describe("Widget", () => {
     expect(setStatus).toHaveBeenCalledWith("t4", TODAY, null);
   });
 
-  it("prewarms the menu window so the first right-click is fast", async () => {
+  it("skips menu prewarm while idle or passing over the list", async () => {
     render(<Widget />);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1300);
     });
 
-    expect(invokeMock).toHaveBeenCalledWith("ensure_widget_menu");
+    expect(invokeMock).not.toHaveBeenCalledWith("ensure_widget_menu");
+    const list = document.querySelector("[data-widget-scroll]")!;
+    fireEvent.pointerEnter(list);
+    fireEvent.pointerLeave(list);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MENU_PREWARM_DELAY_MS);
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith("ensure_widget_menu");
   });
 
   it("keeps the capsule free of a resident menu window", async () => {
@@ -634,7 +641,7 @@ describe("Widget", () => {
     expect(invokeMock).toHaveBeenCalledWith("destroy_widget_menu");
   });
 
-  it("prewarms the menu only after expanding has been placed", async () => {
+  it("prewarms the menu on sustained list hover after expansion", async () => {
     localStorage.setItem(CAPSULE_STORAGE_KEY, "1");
     render(<Widget />);
     await act(async () => undefined);
@@ -647,6 +654,11 @@ describe("Widget", () => {
     expect(lastPlacement()).toMatchObject({ width: 520, height: 720 });
     expect(invokeMock).not.toHaveBeenCalledWith("ensure_widget_menu");
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MENU_PREWARM_DELAY_MS);
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith("ensure_widget_menu");
+    fireEvent.pointerEnter(document.querySelector("[data-widget-scroll]")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(MENU_PREWARM_DELAY_MS);
     });
