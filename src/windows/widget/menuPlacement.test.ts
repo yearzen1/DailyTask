@@ -27,6 +27,16 @@ const cardLeft = (x: number, scale = 1) => x + MENU_SHADOW_PAD * scale;
 const cardTop = (y: number, scale = 1) => y + MENU_SHADOW_PAD * scale;
 
 describe("computeMenuPlacement", () => {
+  it("limits oversized cards to the scaled work area", () => {
+    const placement = place({
+      scaleFactor: 2,
+      workArea: { x: -300, y: 0, width: 300, height: 320 },
+    });
+    const padding = 2 * 2 * (MENU_SHADOW_PAD - MENU_EDGE_PAD);
+    expect(placement.width).toBe(300 + padding);
+    expect(placement.height).toBe(320 + padding);
+  });
+
   it("hangs the menu outside the widget on the right when there is room", () => {
     const widget = { x: 900, y: 300, width: 260, height: 360 };
 

@@ -669,6 +669,39 @@ describe("Manage", () => {
     ).toBeInTheDocument();
   });
 
+  it("flips the group menu above the trigger and fits it on resize", () => {
+    const { container } = render(<Manage />);
+    const button = container.querySelector('[data-group-menu="work"]')!;
+    let triggerRect = new DOMRect(370, 300, 30, 24);
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === button) return triggerRect;
+        if (this.hasAttribute("data-group-menu-panel")) return new DOMRect(0, 0, 190, 200);
+        return original.call(this);
+      });
+    try {
+      vi.stubGlobal("innerWidth", 400);
+      vi.stubGlobal("innerHeight", 350);
+      fireEvent.click(button);
+      const panel = screen.getByRole("menu", { name: "类型操作" });
+      expect(panel).toHaveStyle({ top: "96px", left: "202px" });
+
+      vi.stubGlobal("innerHeight", 600);
+      fireEvent.resize(window);
+      expect(panel).toHaveStyle({ top: "328px" });
+
+      triggerRect = new DOMRect(0, 120, 30, 24);
+      vi.stubGlobal("innerHeight", 240);
+      fireEvent.resize(window);
+      expect(panel).toHaveStyle({ top: "8px", left: "8px", maxHeight: "108px" });
+      expect(panel).toHaveClass("overflow-y-auto");
+    } finally {
+      bounds.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the group open when opening its menu", () => {
     const { container } = render(<Manage />);
 
@@ -715,6 +748,9 @@ describe("Manage", () => {
     const { container } = render(<Manage />);
 
     openNewTypeMenu(container);
+    expect(container.querySelector("[data-manage-type-menu]")).toHaveStyle({
+      top: "8px", left: "8px",
+    });
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(

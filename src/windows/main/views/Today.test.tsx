@@ -417,6 +417,29 @@ describe("Today copy menu", () => {
     expect(writeText).toHaveBeenCalledWith("买猫粮");
   });
 
+  it("fits a wrapped menu above the pointer and allows internal scrolling", () => {
+    render(<Today />);
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 208, 160));
+    try {
+      fireEvent.contextMenu(screen.getByText("引体向上"), {
+        clientX: window.innerWidth - 10,
+        clientY: window.innerHeight - 10,
+      });
+      const menu = screen.getByRole("menu");
+      expect(menu).toHaveStyle({
+        left: `${window.innerWidth - 218}px`,
+        top: `${window.innerHeight - 170}px`,
+      });
+      fireEvent.scroll(menu);
+      expect(menu).toBeInTheDocument();
+      fireEvent.scroll(window);
+      expect(menu).not.toBeInTheDocument();
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
   it("closes the right-click menu from the close button", () => {
     render(<Today />);
 

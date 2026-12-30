@@ -354,6 +354,21 @@ describe("Todos", () => {
     expect(update).toHaveBeenCalledWith("买猫粮", { dueDate: null });
   });
 
+  it("keeps the calendar outside the scrolling menu and accepts a date", () => {
+    const { container } = render(<Todos />);
+    fireEvent.contextMenu(container.querySelector('[data-todo="买猫粮"]')!);
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveStyle({ left: "8px", top: "8px" });
+    fireEvent.scroll(menu);
+    fireEvent.click(menu.querySelector("button[aria-expanded]")!);
+    const calendar = screen.getByRole("dialog", { name: "选择日期" });
+    expect(menu).not.toContainElement(calendar);
+    fireEvent.scroll(calendar);
+    fireEvent.click(calendar.querySelector('[data-date="2026-11-10"]')!);
+    fireEvent.click(menu.querySelector("[data-menu-save]")!);
+    expect(update).toHaveBeenCalledWith("买猫粮", { dueDate: "2026-11-10" });
+  });
+
   it("reschedules a todo from the right-click menu", () => {
     const { container } = render(<Todos />);
 
