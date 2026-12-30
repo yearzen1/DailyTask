@@ -74,7 +74,7 @@
 
 | 项 | 值 |
 |---|---|
-| 尺寸 | 菜单内容 + 四周 12px 透明投影边距 |
+| 尺寸 | 菜单内容 + 四周 12px 透明投影边距；内容超出工作区可用尺寸时限制卡片宽高并允许内部滚动 |
 | 装饰 | `decorations:false`、`transparent:true`、`shadow:false`、`resizable:false` |
 | 层级 | `alwaysOnTop`、`skipTaskbar`；打开后显示并聚焦 |
 | 落点 | 挂件右侧 8px → 左侧 8px → 光标右下 2px；纵向对齐被点行，下方不够就向上翻；最后夹进当前显示器工作区并留 8px |
