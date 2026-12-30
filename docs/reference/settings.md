@@ -21,6 +21,7 @@
 | `navOrder` | string[] | `[]` | 侧栏顺序；空 = 默认 |
 | `difficultyOrder` | string[] 或 null | `null` | 跨类型的任务 ID 顺序，从易到难。首次启动时按现有类型顺序初始化 |
 | `todoDifficultyOrder` | string[] 或 null | `null` | 待办 ID 顺序，从易到难。首次加载按截止日期初始化 |
+| `difficultyLevels` / `todoDifficultyLevels` | ID 到等级的映射 | `{}` | 任务、待办各自的等级，1 到 5，缺失或无效时按 3 处理 |
 | `todaySort` | `type / difficulty` | `type` | 今日任务排序 |
 | `widgetSort` | `type / difficulty` | `type` | 挂件任务排序，独立于今日 |
 | `manageColumnWidths` | number[5] | `[24, 16, 16, 18, 26]` | 任务管理列宽，百分比，和 100 |

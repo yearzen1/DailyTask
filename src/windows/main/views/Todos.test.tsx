@@ -72,6 +72,16 @@ describe("Todos", () => {
       fireEvent.click(screen.getByRole("button", { name: "难度排序" }));
       const handles = container.querySelectorAll("ol button");
       expect(handles).toHaveLength(5);
+      fireEvent.click(screen.getByLabelText("选择 买猫粮"));
+      fireEvent.click(screen.getByLabelText("选择 换灯泡"), { shiftKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "置顶" }));
+      expect(save).toHaveBeenLastCalledWith({
+        todoDifficultyOrder: ["买猫粮", "预约体检", "换灯泡", "交房租", "写周报"],
+      });
+      fireEvent.click(screen.getByRole("button", { name: "非常简单" }));
+      expect(save).toHaveBeenLastCalledWith({
+        todoDifficultyLevels: { 买猫粮: 1, 预约体检: 1, 换灯泡: 1 },
+      });
       fireEvent.keyDown(handles[1], { key: "ArrowUp", altKey: true });
       expect(save).toHaveBeenCalledWith({
         todoDifficultyOrder: ["买猫粮", "交房租", "预约体检", "换灯泡", "写周报"],

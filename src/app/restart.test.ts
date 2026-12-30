@@ -94,6 +94,8 @@ describe("restart persistence", () => {
     const initial = await loadAppData(first.db);
     const order = [forced.id, voluntary.id];
     await setSetting(first.db, "difficultyOrder", order);
+    await setSetting(first.db, "difficultyLevels", { [forced.id]: 5 });
+    await setSetting(first.db, "todoDifficultyLevels", { abc: 2 });
     await setSetting(first.db, "todaySort", "difficulty");
     await setSetting(first.db, "widgetSort", "type");
     first.close();
@@ -104,6 +106,7 @@ describe("restart persistence", () => {
     expect(initial.settings.difficultyOrder).toEqual([voluntary.id, forced.id]);
     expect(restored.settings).toMatchObject({
       difficultyOrder: order, todaySort: "difficulty", widgetSort: "type",
+      difficultyLevels: { [forced.id]: 5 }, todoDifficultyLevels: { abc: 2 },
     });
   });
 

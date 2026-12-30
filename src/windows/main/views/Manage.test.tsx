@@ -371,6 +371,50 @@ describe("Manage", () => {
     vi.useRealTimers();
   });
 
+  it("assigns levels across types, ignores disabled tasks and undoes the batch", () => {
+    render(<Manage />);
+    fireEvent.click(screen.getByRole("button", { name: "难度排序" }));
+    fireEvent.click(screen.getByLabelText("选择 晨跑"));
+    fireEvent.click(screen.getByLabelText("选择 开会"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "非常困难" }));
+    expect(updateSettings).toHaveBeenCalledWith({ difficultyLevels: { t1: 5, t2: 5 } });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "z", ctrlKey: true });
+    expect(updateSettings).toHaveBeenLastCalledWith({ difficultyLevels: {} });
+    fireEvent.change(screen.getByLabelText("按类型选择"), { target: { value: "work" } });
+    fireEvent.click(screen.getByRole("button", { name: "简单" }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ difficultyLevels: { t2: 2 } });
+    expect(document.querySelector("ol li")).toHaveTextContent("开会");
+  });
+
+  it("moves selected tasks together within their level and restores the previous position", () => {
+    useTasksStore.setState({ tasks: ["a", "b", "c", "d", "e"].map((id, i) =>
+      task(id, id, "work", i, [{ start: "2026-09-01", end: null }]),
+    ) });
+    useSettingsStore.setState({ settings: {
+      ...DEFAULT_SETTINGS, difficultyLevels: { a: 1 }, difficultyOrder: ["a", "b", "c", "d", "e"],
+    } });
+    const { container } = render(<Manage />);
+    fireEvent.click(screen.getByRole("button", { name: "难度排序" }));
+    const ids = () => [...container.querySelectorAll<HTMLElement>("ol li")].map((row) => row.dataset.taskId);
+    expect(screen.getByRole("button", { name: "置顶" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("选择 c"));
+    fireEvent.click(screen.getByLabelText("选择 e"));
+    const rows = [...container.querySelectorAll<HTMLLIElement>("ol li")];
+    rows.forEach((row, i) => mockRowRect(row, i * 40, 40));
+    const handle = rows[4].querySelector("button")!;
+    fireEvent(handle, pointerAt("pointerdown", 10, 180));
+    fireEvent(handle, pointerAt("pointermove", 10, 2));
+    fireEvent(handle, pointerAt("pointerup", 10, 2));
+    expect(ids()).toEqual(["a", "c", "e", "b", "d"]);
+    fireEvent.change(screen.getByLabelText("同级内位置"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "移至" }));
+    expect(ids()).toEqual(["a", "b", "c", "e", "d"]);
+    fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+    expect(ids()).toEqual(["a", "c", "e", "b", "d"]);
+    fireEvent.click(screen.getByLabelText("选择 a"));
+    expect(screen.getByRole("button", { name: "置底" })).toBeDisabled();
+  });
+
   it("ranks across types on release, supports keyboard moves and cancellation", () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, difficultyOrder: ["t3", "t1", "t2"] },

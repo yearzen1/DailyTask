@@ -52,7 +52,7 @@ export default function Todos() {
   const remove = useTodosStore((state) => state.remove);
   const [doneOpen, setDoneOpen] = useState(false);
   const [ranking, setRanking] = useState(false);
-  const { dayStartHour, todoDifficultyOrder } = useSettingsStore((state) => state.settings);
+  const { dayStartHour, todoDifficultyOrder, todoDifficultyLevels } = useSettingsStore((state) => state.settings);
   const [menu, setMenu] = useState<{
     todo: TodoItem["todo"];
     x: number;
@@ -128,7 +128,7 @@ export default function Todos() {
       {ranking && rankable.length > 0 ? (
         <RankedList
           field="todoDifficultyOrder"
-          ranked={byDifficulty(rankable, todoDifficultyOrder, (item) => item.todo)
+          ranked={byDifficulty(rankable, todoDifficultyOrder, (item) => item.todo, todoDifficultyLevels)
             .map(({ todo }) => ({
               id: todo.id,
               name: todo.title,

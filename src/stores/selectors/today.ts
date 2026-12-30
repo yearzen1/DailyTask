@@ -190,13 +190,13 @@ export function buildToday(
   // 当天完成的待办保留在列表里（打勾不消失），次日自动移除。
   const dueByDate = dueTodosFor(todos, today, settings);
   const dueTodos = sort === "difficulty"
-    ? byDifficulty(dueByDate, settings.todoDifficultyOrder, (item) => item.todo)
+    ? byDifficulty(dueByDate, settings.todoDifficultyOrder, (item) => item.todo, settings.todoDifficultyLevels)
     : dueByDate;
   const todoStat = todoStatOf(dueTodos);
 
   return {
     difficultyGroup: sort === "difficulty" && rows.length > 0 ? {
-      rows: byDifficulty(rows, settings.difficultyOrder, (row) => row.task),
+      rows: byDifficulty(rows, settings.difficultyOrder, (row) => row.task, settings.difficultyLevels),
       stat: statOf(rows),
       depth: 0,
     } : null,

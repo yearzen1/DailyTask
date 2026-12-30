@@ -274,6 +274,10 @@ describe("Widget", () => {
     const { container } = render(<Widget />);
     const list = container.querySelector("[data-widget-scroll]")!;
     expect(list.textContent).toMatch(/交周报.*买猫粮.*交房租/s);
+    act(() => useSettingsStore.setState({ settings: {
+      ...settings, widgetSort: "difficulty", todoDifficultyLevels: { 买猫粮: 4 },
+    } }));
+    expect(list.textContent).toMatch(/交房租.*买猫粮/s);
     act(() => useSettingsStore.setState({ settings: { ...settings, todaySort: "difficulty" } }));
     expect(list.textContent).toMatch(/交房租.*买猫粮/s);
   });

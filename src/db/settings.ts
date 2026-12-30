@@ -33,6 +33,8 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
     widgetSort: raw.widgetSort === "difficulty" ? "difficulty" : "type",
     difficultyOrder: readOrder(raw.difficultyOrder),
     todoDifficultyOrder: readOrder(raw.todoDifficultyOrder),
+    difficultyLevels: readLevels(raw.difficultyLevels),
+    todoDifficultyLevels: readLevels(raw.todoDifficultyLevels),
     theme:
       typeof theme === "string" && THEMES.includes(theme as Theme)
         ? (theme as Theme)
@@ -71,6 +73,13 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
         : DEFAULT_SETTINGS.navOrder,
     manageColumnWidths: sanitizeManageColumnWidths(raw.manageColumnWidths),
   };
+}
+
+function readLevels(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, level]) =>
+    Number.isInteger(level) && level >= 1 && level <= 5,
+  ));
 }
 
 function readOrder(value: unknown): string[] | null {

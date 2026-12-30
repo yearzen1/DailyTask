@@ -14,6 +14,12 @@ const noopDb: SqlDatabase = {
 };
 
 describe("sanitizeSettings", () => {
+  it("keeps only integer levels in range", () => {
+    expect(sanitizeSettings({
+      difficultyLevels: { a: 1, b: 0, c: 6, d: "2", e: 2.5, f: 5 },
+      todoDifficultyLevels: [1],
+    })).toMatchObject({ difficultyLevels: { a: 1, f: 5 }, todoDifficultyLevels: {} });
+  });
   it("restores independent sort modes and validates the shared ranking", () => {
     expect(sanitizeSettings({
       todaySort: "difficulty", widgetSort: "invalid", difficultyOrder: ["b", "a"],

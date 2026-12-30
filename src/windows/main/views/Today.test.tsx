@@ -65,6 +65,10 @@ describe("Today due todos", () => {  beforeEach(() => {
     const { container } = render(<Today />);
     expect(screen.getByLabelText("任务排序")).toHaveValue("difficulty");
     expect(container.querySelector("[data-status]")).toHaveTextContent("开会");
+    act(() => useSettingsStore.setState(({ settings }) => ({
+      settings: { ...settings, difficultyLevels: { t2: 5 } },
+    })));
+    expect(container.querySelector("[data-status]")).toHaveTextContent("引体向上");
     expect(screen.getByText("交房租")).toBeInTheDocument();
     act(() => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, widgetSort: "difficulty" } }));
     expect(container.querySelector("[data-status]")).toHaveTextContent("引体向上");
