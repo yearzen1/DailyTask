@@ -25,12 +25,11 @@ import { ProgressRing } from "../../../ui/ProgressRing";
 import { typeColorVar, typeDisplayName } from "../../../ui/taskType";
 import { useCopyFeedback } from "../../../ui/useCopyFeedback";
 import { useT } from "../../../ui/useT";
+import { isPanelScroll } from "../../../ui/useViewportPanel";
 import { TaskSort } from "../../TaskSort";
 
 const CARD =
   "rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]";
-const MENU_WIDTH = 208;
-const MENU_HEIGHT = 96;
 
 type TodayMenu = {
   kind: "task" | "todo";
@@ -59,11 +58,8 @@ export default function Today() {
     setMenu({
       kind,
       name,
-      x: Math.min(event.clientX, Math.max(8, window.innerWidth - MENU_WIDTH - 8)),
-      y: Math.min(
-        event.clientY,
-        Math.max(8, window.innerHeight - MENU_HEIGHT - 8),
-      ),
+      x: event.clientX,
+      y: event.clientY,
     });
   };
 
@@ -85,7 +81,9 @@ export default function Today() {
         setMenu(null);
       }
     };
-    const onScroll = () => setMenu(null);
+    const onScroll = (event: Event) => {
+      if (!isPanelScroll(event)) setMenu(null);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);
     return () => {
@@ -288,8 +286,8 @@ export default function Today() {
           <MenuSurface
             data-today-menu={menu.kind}
             label={t(menu.kind === "task" ? "today.menu.task" : "todos.menu")}
-            style={{ left: menu.x, top: menu.y }}
-            className="fixed w-[208px]"
+            anchor={menu}
+            className="w-[208px]"
           >
             <MenuHeading wrap onClose={() => setMenu(null)}>
               {menu.name}

@@ -151,8 +151,7 @@ type TypeDialogState =
 
 interface GroupMenu {
   typeId: string;
-  x: number;
-  y: number;
+  trigger: HTMLButtonElement;
 }
 
 export default function Manage() {
@@ -499,12 +498,7 @@ export default function Manage() {
     type: TaskType,
   ) => {
     event.stopPropagation();
-    const rect = event.currentTarget.getBoundingClientRect();
-    setMenu({
-      typeId: type.id,
-      x: Math.max(8, rect.right - 190),
-      y: rect.bottom + 4,
-    });
+    setMenu({ typeId: type.id, trigger: event.currentTarget });
   };
 
   const menuType = menu
@@ -564,7 +558,9 @@ export default function Manage() {
               <MenuSurface
                 data-manage-type-menu
                 label={t("manage.newType")}
-                className="absolute right-0 top-[calc(100%+6px)] w-40"
+                anchor={typeMenuRef}
+                gap={6}
+                className="w-40"
               >
                 <MenuItem
                   data-manage-new-type-option
@@ -735,9 +731,9 @@ export default function Manage() {
       {menu && menuType ? (
         <MenuSurface
           data-group-menu-panel
+          anchor={menu.trigger}
           label={t("manage.group.menu")}
-          className="fixed z-50 w-[190px]"
-          style={{ left: menu.x, top: menu.y }}
+          className="w-[190px]"
         >
           <MenuHeading>{typeDisplayName(menuType, t)}</MenuHeading>
           <MenuItem

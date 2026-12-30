@@ -29,6 +29,7 @@ import {
   MenuSurface,
 } from "../../../ui/MenuSurface";
 import { useT } from "../../../ui/useT";
+import { isPanelScroll } from "../../../ui/useViewportPanel";
 
 const CARD =
   "rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]";
@@ -72,8 +73,8 @@ export default function Todos() {
     setDueDraft(item.todo.dueDate ?? "");
     setMenu({
       todo: item.todo,
-      x: Math.min(event.clientX, Math.max(0, window.innerWidth - 232)),
-      y: Math.min(event.clientY, Math.max(0, window.innerHeight - 190)),
+      x: event.clientX,
+      y: event.clientY,
     });
   };
 
@@ -95,7 +96,9 @@ export default function Todos() {
         setMenu(null);
       }
     };
-    const onScroll = () => setMenu(null);
+    const onScroll = (event: Event) => {
+      if (!isPanelScroll(event)) setMenu(null);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);
     return () => {
@@ -213,8 +216,8 @@ export default function Todos() {
           <MenuSurface
             data-todo-menu
             label={t("todos.menu")}
-            style={{ left: menu.x, top: menu.y }}
-            className="fixed w-[216px]"
+            anchor={menu}
+            className="w-[216px]"
           >
             <MenuHeading onClose={() => setMenu(null)}>
               {menu.todo.title}
@@ -223,6 +226,7 @@ export default function Todos() {
               {t("todos.menu.date")}
               <DateField
                 data-menu-date
+                portal
                 autoFocus
                 value={dueDraft || null}
                 onChange={(next) => setDueDraft(next ?? "")}

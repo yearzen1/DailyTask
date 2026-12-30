@@ -11,7 +11,7 @@ import { onWidgetMenuOpen } from "../../shared/events";
 import { copyText } from "../../ui/clipboard";
 import { MenuItem, MenuSeparator } from "../../ui/MenuSurface";
 import { applyTheme } from "../../ui/theme";
-import { computeMenuPlacement, MENU_SHADOW_PAD } from "./menuPlacement";
+import { computeMenuPlacement, menuLimits, MENU_SHADOW_PAD } from "./menuPlacement";
 import {
   closeWidgetMenu,
   placeWidgetMenu,
@@ -166,7 +166,8 @@ export function WidgetMenuWindow() {
         ref={card}
         role="menu"
         aria-label={labels.menu}
-        className="widget-menu-card"
+        className="widget-menu-card overflow-auto overscroll-contain"
+        style={menuLimits(payload.workArea, payload.scaleFactor)}
       >
         <div className="widget-menu-head">
           <p className="widget-menu-title" title={payload.name}>

@@ -50,12 +50,22 @@ const CURSOR_OFFSET = 2;
 /** 纵向让出光标，避免菜单正好盖住被点的行。 */
 const ROW_OFFSET = 12;
 
+export function menuLimits(workArea: PhysicalRect, scaleFactor: number) {
+  const scale = scaleFactor > 0 ? scaleFactor : 1;
+  const edge = Math.round(MENU_EDGE_PAD * scale);
+  return {
+    maxWidth: Math.max(1, workArea.width - edge * 2) / scale,
+    maxHeight: Math.max(1, workArea.height - edge * 2) / scale,
+  };
+}
+
 export function computeMenuPlacement(input: MenuPlacementInput): MenuPlacement {
   const scale = input.scaleFactor > 0 ? input.scaleFactor : 1;
   const px = (value: number) => Math.round(value * scale);
 
-  const width = Math.max(px(input.menu.width), 1);
-  const height = Math.max(px(input.menu.height), 1);
+  const limits = menuLimits(input.workArea, scale);
+  const width = Math.max(px(Math.min(input.menu.width, limits.maxWidth)), 1);
+  const height = Math.max(px(Math.min(input.menu.height, limits.maxHeight)), 1);
   const gap = px(MENU_GAP);
   const edge = px(MENU_EDGE_PAD);
   const shadow = px(MENU_SHADOW_PAD);

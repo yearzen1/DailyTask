@@ -20,6 +20,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { useViewportPanel, viewportPanelClass } from "./useViewportPanel";
 
 import { dateLocale, getLocale } from "../shared/i18n";
 import { useT } from "./useT";
@@ -49,6 +50,8 @@ export interface DateFieldProps
   allowClear?: boolean;
   /** 弹层对齐方向，默认左对齐；靠近右边界时传 right。 */
   align?: "left" | "right";
+  /** 在可滚动菜单内将日历挂到 body，避免被父容器裁剪。 */
+  portal?: boolean;
   /**
    * field = 输入框 + 日历按钮（默认）；
    * icon = 只渲染日历按钮，点按钮直接弹日历，适合列表行内改日期。
@@ -66,6 +69,7 @@ export function DateField({
   allowClear = false,
   align = "left",
   variant = "field",
+  portal = false,
   className,
   ...inputProps
 }: DateFieldProps) {
@@ -79,7 +83,7 @@ export function DateField({
   const [alignRight, setAlignRight] = useState(align === "right");
   const [popPosition, setPopPosition] = useState({ left: 0, top: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
+  const popRef = useViewportPanel(open && portal ? rootRef : undefined);
   const anchorRect = useRef<DOMRect | null>(null);
   const wheelAccum = useRef(0);
 
@@ -115,7 +119,7 @@ export function DateField({
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onScroll);
     };
-  }, [open, variant]);
+  }, [open, variant, popRef]);
 
   // 图标模式的弹层挂在 body 上：按按钮位置 fixed 定位，空间不足时向上弹。
   useLayoutEffect(() => {
@@ -140,7 +144,7 @@ export function DateField({
         ? current
         : { left, top },
     );
-  }, [open, variant]);
+  }, [open, variant, popRef]);
 
   // 滚轮切月：必须用原生非 passive 监听，React 的 onWheel 拦不住页面滚动。
   useEffect(() => {
@@ -149,7 +153,7 @@ export function DateField({
       return;
     }
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) {
+      if (event.deltaY === 0 || (portal && element.scrollHeight > element.clientHeight)) {
         return;
       }
       event.preventDefault();
@@ -163,13 +167,13 @@ export function DateField({
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [open]);
+  }, [open, popRef, portal]);
 
   useEffect(() => {
     if (open) {
-      popRef.current?.focus();
+      popRef.current?.focus({ preventScroll: portal });
     }
-  }, [open]);
+  }, [open, popRef, portal]);
 
   const toggleOpen = () => {
     if (!open) {
@@ -290,6 +294,7 @@ export function DateField({
   const panel = (
     <div
       ref={popRef}
+      data-viewport-panel={portal ? "" : undefined}
       role="dialog"
       aria-label={t("date.calendar")}
       tabIndex={-1}
@@ -300,7 +305,9 @@ export function DateField({
           : undefined
       }
       className={`z-50 w-[248px] rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-[var(--shadow-popover)] outline-none ${
-        variant === "icon"
+        portal
+          ? viewportPanelClass
+          : variant === "icon"
           ? "fixed"
           : `absolute top-full mt-1 ${alignRight ? "right-0" : "left-0"}`
       }`}
@@ -446,7 +453,7 @@ export function DateField({
       )}
 
       {open
-        ? variant === "icon"
+        ? variant === "icon" || portal
           ? createPortal(panel, document.body)
           : panel
         : null}

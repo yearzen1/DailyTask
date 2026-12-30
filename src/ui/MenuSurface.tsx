@@ -6,27 +6,36 @@ import type {
 } from "react";
 
 import { useT } from "./useT";
+import { useViewportPanel, viewportPanelClass, type PanelAnchor } from "./useViewportPanel";
 
 /**
  * 应用内浮层菜单的统一外壳：待办右键、挂件任务菜单共用。
  * 胶囊右键走系统原生菜单，不在这里。
  */
 export interface MenuSurfaceProps extends HTMLAttributes<HTMLDivElement> {
+  anchor?: PanelAnchor;
+  gap?: number;
   label: string;
 }
 
 export function MenuSurface({
+  anchor,
+  gap,
   label,
   className,
   children,
   ...rest
 }: MenuSurfaceProps) {
+  const ref = useViewportPanel(anchor, gap);
   return (
     <div
+      ref={ref}
+      data-viewport-panel={anchor ? "" : undefined}
       role="menu"
       aria-label={label}
       className={clsx(
         "z-50 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5 shadow-[var(--shadow-popover)]",
+        anchor && viewportPanelClass,
         className,
       )}
       {...rest}
