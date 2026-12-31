@@ -371,6 +371,61 @@ describe("Manage", () => {
     vi.useRealTimers();
   });
 
+  function renderSortableTasks() {
+    const reorder = vi.fn(async (ids: string[]) => {
+      useTasksStore.setState(({ tasks }) => ({
+        tasks: tasks.map((item) => ({ ...item, order: ids.indexOf(item.id) })),
+      }));
+    });
+    useTasksStore.setState(({ tasks }) => ({
+      reorder,
+      tasks: [...tasks, task("t4", "游泳", "cardio", 3, [
+        { start: "2026-10-01", end: null },
+      ])],
+    }));
+    render(<Manage />);
+    const handle = screen.getByRole("button", { name: /晨跑.*Alt/ });
+    const target = screen.getByText("游泳").closest("tr")!;
+    mockRowRect(target, 100);
+    return { handle, target, reorder };
+  }
+
+  it("previews and commits a task drop while preserving other and disabled slots", () => {
+    const { handle, target, reorder } = renderSortableTasks();
+    fireEvent.dragStart(handle, { dataTransfer: { setData: vi.fn() } });
+    fireEvent(target, new MouseEvent("dragover", { bubbles: true, clientY: 132 }));
+    expect(target).toHaveAttribute("data-task-drop", "after");
+    expect(reorder).not.toHaveBeenCalled();
+    fireEvent(target, new MouseEvent("drop", { bubbles: true, clientY: 132 }));
+    expect(reorder).toHaveBeenCalledWith(["t4", "t2", "t3", "t1"]);
+    expect(target).not.toHaveAttribute("data-task-drop");
+    expect(target.nextElementSibling).toHaveTextContent("晨跑");
+  });
+
+  it("ignores cross-type, unchanged and cancelled drops", () => {
+    const { handle, target, reorder } = renderSortableTasks();
+    for (const row of [screen.getByText("开会"), target]) {
+      fireEvent.dragStart(handle, { dataTransfer: { setData: vi.fn() } });
+      fireEvent(row, new MouseEvent("drop", { bubbles: true, clientY: 101 }));
+      fireEvent.dragEnd(handle);
+    }
+    fireEvent.dragStart(handle, { dataTransfer: { setData: vi.fn() } });
+    fireEvent(target, new MouseEvent("dragover", { bubbles: true, clientY: 132 }));
+    fireEvent.dragEnd(handle);
+    expect(target).not.toHaveAttribute("data-task-drop");
+    expect(reorder).not.toHaveBeenCalled();
+  });
+
+  it("moves tasks with Alt+arrows within group boundaries", () => {
+    const { handle, reorder } = renderSortableTasks();
+    fireEvent.keyDown(handle, { altKey: true, key: "ArrowUp" });
+    expect(reorder).not.toHaveBeenCalled();
+    fireEvent.keyDown(handle, { altKey: true, key: "ArrowDown" });
+    expect(reorder).toHaveBeenCalledWith(["t4", "t2", "t3", "t1"]);
+    fireEvent.keyDown(handle, { altKey: true, key: "ArrowUp" });
+    expect(reorder).toHaveBeenLastCalledWith(["t1", "t2", "t3", "t4"]);
+  });
+
   it("assigns levels across types, ignores disabled tasks and undoes the batch", () => {
     render(<Manage />);
     fireEvent.click(screen.getByRole("button", { name: "难度排序" }));

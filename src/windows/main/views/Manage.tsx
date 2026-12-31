@@ -6,7 +6,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type FormEvent,
+  type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -661,13 +663,7 @@ export default function Manage() {
 
                 {!collapsed.has(group.type.id) ? (
                   group.rows.length > 0 ? (
-                    group.rows.map((row) => (
-                      <ManageTableRow
-                        key={row.task.id}
-                        row={row}
-                        today={today}
-                      />
-                    ))
+                    <SortableTaskRows group={group} allRows={rows} today={today} />
                   ) : group.hasChildren ? null : (
                     <EmptyGroupRow group={group} />
                   )
@@ -2481,12 +2477,110 @@ function Th({
   );
 }
 
+function SortableTaskRows({
+  group, allRows, today,
+}: {
+  group: ManageGroup;
+  allRows: ManageRow[];
+  today: string;
+}) {
+  const t = useT();
+  const reorder = useTasksStore((state) => state.reorder);
+  const [source, setSource] = useState<string | null>(null);
+  const [slot, setSlot] = useState<number | null>(null);
+  const rows = group.rows;
+  const from = rows.findIndex(({ task }) => task.id === source);
+
+  function move(start: number, end: number) {
+    if (start < 0 || end < 0 || end >= rows.length || start === end) return;
+    const ids = rows.map(({ task }) => task.id);
+    ids.splice(end, 0, ...ids.splice(start, 1));
+    // Only replace this group's slots in the global order.
+    const members = new Set(ids);
+    let next = 0;
+    const order = allRows.map(({ task }) =>
+      members.has(task.id) ? ids[next++] : task.id,
+    );
+    void reorder(order).catch((error: unknown) => {
+      console.error("[manage] 保存任务顺序失败", error);
+    });
+  }
+
+  function clearDrag() {
+    setSource(null);
+    setSlot(null);
+  }
+
+  function destination(event: DragEvent<HTMLTableRowElement>, index: number) {
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const gap = event.clientY < top + height / 2 ? index : index + 1;
+    return gap > from ? gap - 1 : gap;
+  }
+
+  return rows.map((row, index) => {
+    const drop = slot === index ? (index < from ? "before" : "after") : undefined;
+    return (
+      <ManageTableRow
+        key={row.task.id}
+        row={row}
+        today={today}
+        drop={drop}
+        dragEvents={from < 0 ? undefined : {
+          onDragOver(event) {
+            event.preventDefault();
+            const end = destination(event, index);
+            setSlot(end === from ? null : end);
+          },
+          onDragLeave(event) {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setSlot(null);
+            }
+          },
+          onDrop(event) {
+            event.preventDefault();
+            move(from, destination(event, index));
+            clearDrag();
+          },
+        }}
+        handle={rows.length > 1 && (
+          <button
+            type="button"
+            draggable
+            title={t("nav.dragHint")}
+            aria-label={`${row.task.name} · ${t("nav.dragHint")}`}
+            className="-ml-2 w-5 shrink-0 cursor-grab select-none text-[var(--color-text-muted)] hover:text-[var(--color-text)] active:cursor-grabbing"
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("application/x-dailytask-id", row.task.id);
+              setSource(row.task.id);
+            }}
+            onDragEnd={clearDrag}
+            onKeyDown={(event) => {
+              if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+              event.preventDefault();
+              move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+            }}
+          >
+            ⠿
+          </button>
+        )}
+      />
+    );
+  });
+}
+
 function ManageTableRow({
   row,
   today,
+  handle,
+  drop,
+  dragEvents,
 }: {
   row: ManageRow;
   today: string;
+  handle?: ReactNode;
+  drop?: "before" | "after";
+  dragEvents?: HTMLAttributes<HTMLTableRowElement>;
 }) {
   const t = useT();
   const meta = STATUS_META[row.status];
@@ -2500,11 +2594,17 @@ function ManageTableRow({
   return (
     <tr
       data-manage-row={row.task.id}
+      {...dragEvents}
+      data-task-drop={drop}
+      style={drop && {
+        boxShadow: `inset 0 ${drop === "before" ? 2 : -2}px 0 var(--color-voluntary)`,
+      }}
       data-status={row.status}
       className="border-b border-[var(--color-border)] last:border-b-0 hover:bg-[var(--state-hover)]"
     >
       <td className="px-3 py-2 align-middle">
         <div className="flex min-w-0 items-center gap-2">
+          {handle}
           <i
             aria-hidden="true"
             className="size-[5px] shrink-0 rounded-full"
