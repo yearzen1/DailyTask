@@ -19,3 +19,7 @@ src-tauri/gen/schemas/
 shots/
 latest.json
 
+/docs/specs/ros-communication.md
+/ros-communication.html
+/session-805aa299-8fb4-4a6a-a3e5-448c832229ef.md
+
