@@ -163,6 +163,19 @@ describe("Settings", () => {
     expect(update).toHaveBeenCalledWith({ dayStartHour: 2 });
   });
 
+  it("offers all 24 hours and 60 minutes and saves each part", () => {
+    const { container } = render(<Settings />);
+    const hours = container.querySelector<HTMLSelectElement>('[data-setting="day-start"]')!;
+    const minutes = container.querySelector<HTMLSelectElement>('[data-setting="day-start-minute"]')!;
+    expect(hours.options).toHaveLength(24);
+    expect(minutes.options).toHaveLength(60);
+    expect(minutes.value).toBe("0");
+    fireEvent.change(hours, { target: { value: "23" } });
+    fireEvent.change(minutes, { target: { value: "59" } });
+    expect(update).toHaveBeenCalledWith({ dayStartHour: 23 });
+    expect(update).toHaveBeenCalledWith({ dayStartMinute: 59 });
+  });
+
   it("toggles the widget pin", () => {
     const { container } = render(<Settings />);
 

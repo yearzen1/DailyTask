@@ -14,6 +14,15 @@ const noopDb: SqlDatabase = {
 };
 
 describe("sanitizeSettings", () => {
+  it("preserves legacy hours and accepts only whole minutes from 0 to 59", () => {
+    expect(sanitizeSettings({ dayStartHour: 21 })).toMatchObject({
+      dayStartHour: 21, dayStartMinute: 0,
+    });
+    expect(sanitizeSettings({ dayStartMinute: 59 }).dayStartMinute).toBe(59);
+    for (const dayStartMinute of [-1, 60, 2.5, "30", null]) {
+      expect(sanitizeSettings({ dayStartMinute }).dayStartMinute).toBe(0);
+    }
+  });
   it("keeps only integer levels in range", () => {
     expect(sanitizeSettings({
       difficultyLevels: { a: 1, b: 0, c: 6, d: "2", e: 2.5, f: 5 },

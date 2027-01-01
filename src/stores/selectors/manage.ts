@@ -181,9 +181,9 @@ export function useManageRows(): { today: string; rows: ManageRow[] } {
 
   return useMemo(
     () => {
-      const today = logicalToday(now, settings.dayStartHour);
+      const today = logicalToday(now, settings);
       return { today, rows: buildManageRows(tasks, today, types) };
     },
-    [tasks, types, settings.dayStartHour, now],
+    [tasks, types, settings, now],
   );
 }

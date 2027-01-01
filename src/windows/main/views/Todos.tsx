@@ -53,7 +53,8 @@ export default function Todos() {
   const remove = useTodosStore((state) => state.remove);
   const [doneOpen, setDoneOpen] = useState(false);
   const [ranking, setRanking] = useState(false);
-  const { dayStartHour, todoDifficultyOrder, todoDifficultyLevels } = useSettingsStore((state) => state.settings);
+  const settings = useSettingsStore((state) => state.settings);
+  const { todoDifficultyOrder, todoDifficultyLevels } = settings;
   const [menu, setMenu] = useState<{
     todo: TodoItem["todo"];
     x: number;
@@ -65,7 +66,7 @@ export default function Todos() {
   const open = data.groups.filter((group) => group.key !== "done");
   const hasTodos = data.groups.some((group) => group.items.length > 0);
   const rankable = data.groups.flatMap((group) => group.items).filter(({ todo }) =>
-    !todo.done || (todo.completedAt && logicalToday(new Date(todo.completedAt), dayStartHour) === data.today),
+    !todo.done || (todo.completedAt && logicalToday(new Date(todo.completedAt), settings) === data.today),
   );
 
   const openMenu = (item: TodoItem, event: ReactMouseEvent) => {

@@ -14,7 +14,7 @@
 ```ts
 formatDate(date: Date): string
 isDateString(value: string): boolean
-logicalToday(now: Date, dayStartHour: number): string
+logicalToday(now: Date, start: Pick<Settings, "dayStartHour" | "dayStartMinute">): string
 addDays(date: string, days: number): string
 diffDays(later: string, earlier: string): number
 range(start: string, end: string): string[]

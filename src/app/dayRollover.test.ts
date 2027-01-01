@@ -26,13 +26,25 @@ describe("startDayRollover", () => {
   function sample(): string {
     const now = useDayStore.getState().now;
     expect(now).not.toBeNull();
-    return logicalToday(now as Date, DEFAULT_SETTINGS.dayStartHour);
+    return logicalToday(now as Date, useSettingsStore.getState().settings);
   }
 
   it("samples the logical day on start", () => {
     stop = startDayRollover();
 
     expect(sample()).toBe("2026-11-02");
+  });
+
+  it("refreshes a stale sample on settings change and rolls over at the minute", () => {
+    vi.setSystemTime(new Date(2027, 0, 1, 4, 10, 15));
+    stop = startDayRollover();
+    vi.setSystemTime(new Date(2027, 0, 1, 4, 29, 52));
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartMinute: 25 } });
+    expect(sample()).toBe("2027-01-01");
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartMinute: 30 } });
+    expect(sample()).toBe("2026-12-31");
+    vi.advanceTimersByTime(8000);
+    expect(sample()).toBe("2027-01-01");
   });
 
   it("keeps the same sample within one logical day", () => {

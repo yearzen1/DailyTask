@@ -20,7 +20,10 @@ const CARD =
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const LANGUAGES: Language[] = ["system", "zh-CN", "en"];
-const DAY_START_OPTIONS = Array.from({ length: 13 }, (_, hour) => hour);
+const DAY_START_FIELDS = [
+  { key: "dayStartHour", setting: "day-start", count: 24 },
+  { key: "dayStartMinute", setting: "day-start-minute", count: 60 },
+] as const;
 
 export default function Settings() {
   const t = useT();
@@ -335,25 +338,34 @@ export default function Settings() {
                   label={t("settings.dayStart")}
                   hint={t("settings.dayStartHint")}
                 >
-                  <select
-                    data-setting="day-start"
+                  <div
+                    role="group"
                     aria-label={t("settings.dayStart")}
-                    value={settings.dayStartHour}
-                    onChange={(event) =>
-                      void update({
-                        dayStartHour: Number(event.target.value),
-                      }).catch((error: unknown) => {
-                        console.error("[settings] 保存起始时间失败", error);
-                      })
-                    }
-                    className="h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]"
+                    className="flex items-center gap-1 tabular-nums"
                   >
-                    {DAY_START_OPTIONS.map((hour) => (
-                      <option key={hour} value={hour}>
-                        {String(hour).padStart(2, "0")}:00
-                      </option>
+                    {DAY_START_FIELDS.map(({ key, setting, count }) => (
+                      <span key={key} className="flex items-center gap-1">
+                        {key === "dayStartMinute" && <span aria-hidden="true">:</span>}
+                        <select
+                          data-setting={setting}
+                          aria-label={t(`settings.${key}`)}
+                          value={settings[key]}
+                          onChange={(event) => {
+                            void update({ [key]: Number(event.target.value) }).catch((error: unknown) => {
+                              console.error("[settings] 保存起始时间失败", error);
+                            });
+                          }}
+                          className="h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]"
+                        >
+                          {Array.from({ length: count }, (_, value) => (
+                            <option key={value} value={value}>
+                              {String(value).padStart(2, "0")}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
                     ))}
-                  </select>
+                  </div>
                 </SettingRow>
               </div>
             </section>

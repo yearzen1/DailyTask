@@ -111,7 +111,7 @@ export function dueTodosFor(
       }
       return (
         todo.completedAt !== null &&
-        logicalToday(new Date(todo.completedAt), settings.dayStartHour) === today
+        logicalToday(new Date(todo.completedAt), settings) === today
       );
     })
     .map((todo) => ({
@@ -140,7 +140,7 @@ export function buildToday(
   types: readonly TaskType[] = DEFAULT_TASK_TYPES,
   sort = settings.todaySort,
 ): TodayData {
-  const today = logicalToday(now, settings.dayStartHour);
+  const today = logicalToday(now, settings);
   const tree = resolveTaskTypes(types);
   const flat = flattenTypeTree(tree);
   const cycles = buildCycleIndex(tree);

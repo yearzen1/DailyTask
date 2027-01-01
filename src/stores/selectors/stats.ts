@@ -53,7 +53,7 @@ export function buildStats(
   now: Date,
   types: readonly TaskType[] = DEFAULT_TASK_TYPES,
 ): StatsData {
-  const today = logicalToday(now, settings.dayStartHour);
+  const today = logicalToday(now, settings);
   const cycles = buildCycleIndex(resolveTaskTypes(types));
   const previousDays = new Map<string, string>();
   const rows = [...tasks]

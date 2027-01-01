@@ -2921,13 +2921,7 @@ function MoveTasksDialog({
 }) {
   const t = useT();
   const now = useDayNow();
-  const dayStartHour = useSettingsStore(
-    (state) => state.settings.dayStartHour,
-  );
-  const today = useMemo(
-    () => logicalToday(now, dayStartHour),
-    [now, dayStartHour],
-  );
+  const today = logicalToday(now, useSettingsStore((state) => state.settings));
   const excluded = useMemo(
     () => descendantTypeIds(types, source.id),
     [types, source.id],
@@ -3136,13 +3130,7 @@ function AssignTasksDialog({
 }) {
   const t = useT();
   const now = useDayNow();
-  const dayStartHour = useSettingsStore(
-    (state) => state.settings.dayStartHour,
-  );
-  const today = useMemo(
-    () => logicalToday(now, dayStartHour),
-    [now, dayStartHour],
-  );
+  const today = logicalToday(now, useSettingsStore((state) => state.settings));
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);

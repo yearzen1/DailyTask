@@ -27,6 +27,7 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
   const language = raw.language;
   const gridZoom = raw.gridZoom;
   const dayStartHour = raw.dayStartHour;
+  const dayStartMinute = raw.dayStartMinute;
 
   return {
     todaySort: raw.todaySort === "difficulty" ? "difficulty" : "type",
@@ -58,6 +59,13 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
       dayStartHour <= 23
         ? dayStartHour
         : DEFAULT_SETTINGS.dayStartHour,
+    dayStartMinute:
+      typeof dayStartMinute === "number" &&
+      Number.isInteger(dayStartMinute) &&
+      dayStartMinute >= 0 &&
+      dayStartMinute < 60
+        ? dayStartMinute
+        : DEFAULT_SETTINGS.dayStartMinute,
     alwaysOnTop:
       typeof raw.alwaysOnTop === "boolean"
         ? raw.alwaysOnTop

@@ -130,6 +130,7 @@ describe("restart persistence", () => {
       dueDate: "2026-11-03",
     });
     await setSetting(first.db, "dayStartHour", 5);
+    await setSetting(first.db, "dayStartMinute", 37);
     first.close();
 
     const second = openDb(file, false);
@@ -150,6 +151,7 @@ describe("restart persistence", () => {
       expect.objectContaining({ title: "交房租", dueDate: "2026-11-03" }),
     ]);
     expect(data.settings.dayStartHour).toBe(5);
+    expect(data.settings.dayStartMinute).toBe(37);
     expect(data.settings.todoDifficultyOrder).toEqual([todo.id]);
   });
 });

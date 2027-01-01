@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 
-import { logicalToday } from "../domain/date";
+import { logicalToday, type DayStart } from "../domain/date";
 
 export interface DayState {
   /** 最近一次采样的时刻；null = 还没同步过，调用方用 new Date() 兜底。 */
   now: Date | null;
   /** 逻辑日变化时才写入，同一天内的重复调用不触发重渲染。 */
-  sync: (now: Date, dayStartHour: number) => void;
+  sync: (now: Date, start: DayStart) => void;
 }
 
 /**
@@ -16,11 +16,11 @@ export interface DayState {
  */
 export const useDayStore = create<DayState>()((set, get) => ({
   now: null,
-  sync: (now, dayStartHour) => {
+  sync: (now, start) => {
     const current = get().now;
     if (
       current !== null &&
-      logicalToday(now, dayStartHour) === logicalToday(current, dayStartHour)
+      logicalToday(now, start) === logicalToday(current, start)
     ) {
       return;
     }

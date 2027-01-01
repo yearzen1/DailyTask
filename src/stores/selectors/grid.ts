@@ -44,7 +44,7 @@ export function buildGridData(
   now: Date,
   types: readonly TaskType[] = DEFAULT_TASK_TYPES,
 ): GridData {
-  const today = logicalToday(now, settings.dayStartHour);
+  const today = logicalToday(now, settings);
   return projectGrid(gridStructure(tasks, today, types), checkins, settings);
 }
 
@@ -105,7 +105,7 @@ export function useGridData(): GridData {
   const settings = useSettingsStore((state) => state.settings);
   const now = useDayNow();
 
-  const today = logicalToday(now, settings.dayStartHour);
+  const today = logicalToday(now, settings);
   const structure = useMemo(
     () => gridStructure(tasks, today, types),
     [tasks, today, types],

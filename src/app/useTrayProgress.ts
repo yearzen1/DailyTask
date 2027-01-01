@@ -25,7 +25,7 @@ export function useTrayProgress(): void {
   const locale = useLocale();
   const now = useDayNow();
 
-  const today = logicalToday(now, settings.dayStartHour);
+  const today = logicalToday(now, settings);
   const cycles = buildCycleIndex(resolveTaskTypes(types));
   const progress = combineProgress(
     dayProgress(tasks, checkins, today, settings, today, cycles),

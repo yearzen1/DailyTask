@@ -31,7 +31,7 @@ export interface AppData {
 export async function loadAppData(db: SqlDatabase, now?: Date): Promise<AppData> {
   await migrateLegacyRotationGroups(db);
   const settings = await getSettings(db);
-  const historyBefore = now ? addDays(logicalToday(now, settings.dayStartHour), -1) : undefined;
+  const historyBefore = now ? addDays(logicalToday(now, settings), -1) : undefined;
   const [tasks, taskTypes, checkins, todos] = await Promise.all([
     listTasks(db), listTaskTypes(db), listCheckins(db, historyBefore), listTodos(db),
   ]);

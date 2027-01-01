@@ -130,6 +130,7 @@ export interface Settings {
   gridZoom: number;
   autoSettleMissed: boolean;
   dayStartHour: number;
+  dayStartMinute: number;
   alwaysOnTop: boolean;
   autoLaunch: boolean;
   /** 侧边栏顺序；空数组表示使用默认顺序。 */
@@ -150,6 +151,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gridZoom: 32,
   autoSettleMissed: true,
   dayStartHour: 4,
+  dayStartMinute: 0,
   alwaysOnTop: true,
   autoLaunch: false,
   navOrder: [],

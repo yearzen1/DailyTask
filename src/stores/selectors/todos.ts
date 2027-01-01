@@ -130,7 +130,7 @@ export function useTodoGroups(): TodoGroupsData {
   const now = useDayNow();
 
   return useMemo(
-    () => buildTodoGroups(todos, logicalToday(now, settings.dayStartHour)),
-    [todos, settings.dayStartHour, now],
+    () => buildTodoGroups(todos, logicalToday(now, settings)),
+    [todos, settings, now],
   );
 }

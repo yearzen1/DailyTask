@@ -3,8 +3,8 @@ import {
   differenceInCalendarDays,
   format,
   parseISO,
-  subHours,
 } from "date-fns";
+import type { Settings } from "./types";
 
 export const DATE_FORMAT = "yyyy-MM-dd";
 
@@ -26,9 +26,14 @@ export function isDateString(value: string): boolean {
   return !Number.isNaN(date.getTime()) && formatDate(date) === value;
 }
 
-/** 一天的起始时间：04:00 前算前一天。全应用唯一的“今天”来源。 */
-export function logicalToday(now: Date, dayStartHour: number): string {
-  return formatDate(subHours(now, dayStartHour));
+export type DayStart = Pick<Settings, "dayStartHour" | "dayStartMinute">;
+
+/** 按本地钟表时间比较，避免夏令时改变一天的实际时长。 */
+export function logicalToday(now: Date, start: DayStart): string {
+  const minute = now.getHours() * 60 + now.getMinutes();
+  return formatDate(minute < start.dayStartHour * 60 + start.dayStartMinute
+    ? addDaysFns(now, -1)
+    : now);
 }
 
 export function addDays(date: string, days: number): string {

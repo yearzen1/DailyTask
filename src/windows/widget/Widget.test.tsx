@@ -351,7 +351,7 @@ describe("Widget", () => {
     act(() => {
       useDayStore
         .getState()
-        .sync(new Date(2026, 10, 3, 9, 0, 0), DEFAULT_SETTINGS.dayStartHour);
+        .sync(new Date(2026, 10, 3, 9, 0, 0), DEFAULT_SETTINGS);
     });
 
     expect(screen.getByText(/今日 · 11\/03/)).toBeInTheDocument();

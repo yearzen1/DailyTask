@@ -271,7 +271,7 @@ describe("useTodayData", () => {
     act(() => {
       useDayStore
         .getState()
-        .sync(new Date(2026, 10, 3, 9, 0, 0), DEFAULT_SETTINGS.dayStartHour);
+        .sync(new Date(2026, 10, 3, 9, 0, 0), DEFAULT_SETTINGS);
     });
 
     expect(result.current.today).toBe("2026-11-03");
