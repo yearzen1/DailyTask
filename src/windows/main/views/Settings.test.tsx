@@ -176,6 +176,12 @@ describe("Settings", () => {
     expect(update).toHaveBeenCalledWith({ dayStartMinute: 59 });
   });
 
+  it("explains which date starts at the selected evening time", () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 23 } });
+    render(<Settings />);
+    expect(screen.getByText("每天 23:00 起算明天")).toBeInTheDocument();
+  });
+
   it("toggles the widget pin", () => {
     const { container } = render(<Settings />);
 

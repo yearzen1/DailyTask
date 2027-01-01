@@ -15,7 +15,7 @@
 | `language` | `system / zh-CN / en` | `system` | 语言；system 按 `navigator.language` 解析 |
 | `gridZoom` | number 14–44 | 32 | 网格缩放 |
 | `autoSettleMissed` | boolean | true | 过去空白投影为 missed |
-| `dayStartHour` | 0–23 | 4 | 一天的起始小时（本地 24 小时制） |
+| `dayStartHour` | 0–23 | 4 | 本地时间 00:00–12:00 到点进入当天，12:01–23:59 到点提前进入次日 |
 | `dayStartMinute` | 0–59 | 0 | 起始分钟，旧设置沿用整点。设为 04:30 时，04:29 仍算前一天 |
 | `alwaysOnTop` | boolean | true | 挂件置顶 |
 | `autoLaunch` | boolean | false | 开机自启（安装版） |

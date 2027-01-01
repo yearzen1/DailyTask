@@ -10,7 +10,7 @@ import {
 } from "./date";
 
 describe("logicalToday", () => {
-  it.each([[0, 0], [0, 1], [4, 30], [23, 59]])(
+  it.each([[0, 0], [0, 1], [4, 30], [12, 0]])(
     "switches at local %i:%i across the year boundary",
     (dayStartHour, dayStartMinute) => {
       const start = { dayStartHour, dayStartMinute };
@@ -19,6 +19,17 @@ describe("logicalToday", () => {
       expect(logicalToday(boundary, start)).toBe("2027-01-01");
     },
   );
+  it.each([[12, 1], [23, 0], [23, 59]])(
+    "starts tomorrow at %i:%i and keeps it through midnight",
+    (dayStartHour, dayStartMinute) => {
+      const start = { dayStartHour, dayStartMinute };
+      const boundary = new Date(2026, 11, 31, dayStartHour, dayStartMinute);
+      expect(logicalToday(new Date(+boundary - 1), start)).toBe("2026-12-31");
+      expect(logicalToday(boundary, start)).toBe("2027-01-01");
+      expect(logicalToday(new Date(2027, 0, 1), start)).toBe("2027-01-01");
+    },
+  );
+
   it("treats 03:59 as the previous day when dayStartHour is 4", () => {
     const now = new Date(2026, 10, 2, 3, 59, 0);
 

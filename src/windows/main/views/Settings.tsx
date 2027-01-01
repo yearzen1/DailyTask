@@ -1,7 +1,8 @@
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { clsx } from "clsx";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
+import { startsTomorrow } from "../../../domain/date";
 import type { Language, Theme } from "../../../domain/types";
 import { useCheckinsStore } from "../../../stores/checkinsStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
@@ -28,6 +29,10 @@ const DAY_START_FIELDS = [
 export default function Settings() {
   const t = useT();
   const settings = useSettingsStore((state) => state.settings);
+  const dayStartHintId = useId();
+  const dayStartTime = DAY_START_FIELDS.map(({ key }) =>
+    String(settings[key]).padStart(2, "0"),
+  ).join(":");
   const update = useSettingsStore((state) => state.update);
 
   const [autoLaunch, setAutoLaunch] = useState(settings.autoLaunch);
@@ -336,7 +341,13 @@ export default function Settings() {
 
                 <SettingRow
                   label={t("settings.dayStart")}
-                  hint={t("settings.dayStartHint")}
+                  hint={
+                    <span id={dayStartHintId}>
+                      {t(startsTomorrow(settings) ? "settings.dayStartTomorrow" : "settings.dayStartHint", {
+                        time: dayStartTime,
+                      })}
+                    </span>
+                  }
                 >
                   <div
                     role="group"
@@ -349,6 +360,7 @@ export default function Settings() {
                         <select
                           data-setting={setting}
                           aria-label={t(`settings.${key}`)}
+                          aria-describedby={dayStartHintId}
                           value={settings[key]}
                           onChange={(event) => {
                             void update({ [key]: Number(event.target.value) }).catch((error: unknown) => {
@@ -538,7 +550,7 @@ function SettingRow({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   children: ReactNode;
 }) {
   return (

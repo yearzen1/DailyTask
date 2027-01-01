@@ -94,6 +94,17 @@ describe("Todos", () => {
     }
   });
 
+  it("marks December 31 overdue on January 1 before a 23:00 rollover", () => {
+    vi.setSystemTime(new Date(2027, 0, 1, 19, 14));
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 23 } });
+    useTodosStore.setState({ todos: [
+      todo("剪指甲", "2026-12-31"), todo("散步", "2027-01-01"),
+    ] });
+    const { container } = render(<Todos />);
+    expect(container.querySelector('[data-todo="剪指甲"]')).toHaveTextContent("逾期 1 天");
+    expect(container.querySelector('[data-todo-group="today"]')).toHaveTextContent("散步");
+  });
+
   it("renders overdue, today, this week and later in order", () => {
     const { container } = render(<Todos />);
 
