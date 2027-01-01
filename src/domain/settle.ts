@@ -47,13 +47,21 @@ export function nextCellState(state: CellState): CheckinStatus | null {
 }
 
 export interface DayProgress {
+  /** 已打卡任务（✓ 和 ×）及已完成的到期待办。 */
+  checkedIn: number;
   done: number;
   missed: number;
   skipped: number;
   pending: number;
-  /** 分母：适用任务数扣除「今天不做」。 */
+  /** 适用项总数，计算分母时再扣除「今天不做」。 */
   applicable: number;
   ratio: number;
+}
+
+function summarize(counts: Omit<DayProgress, "checkedIn" | "ratio">): DayProgress {
+  const checkedIn = counts.done + counts.missed;
+  const total = counts.applicable - counts.skipped;
+  return { ...counts, checkedIn, ratio: total === 0 ? 0 : checkedIn / total };
 }
 
 /** 并入今日进度的待办完成情况。 */
@@ -70,16 +78,13 @@ export function combineProgress(
   progress: DayProgress,
   todos: TodoProgress,
 ): DayProgress {
-  const done = progress.done + todos.done;
-  const applicable = progress.applicable + todos.total;
-  const denominator = applicable - progress.skipped;
-  return {
-    ...progress,
-    done,
+  return summarize({
+    done: progress.done + todos.done,
+    missed: progress.missed,
+    skipped: progress.skipped,
     pending: progress.pending + (todos.total - todos.done),
-    applicable,
-    ratio: denominator === 0 ? 0 : done / denominator,
-  };
+    applicable: progress.applicable + todos.total,
+  });
 }
 
 export function dayProgress(
@@ -123,13 +128,5 @@ export function progressOf<T>(items: readonly T[], stateOf: (item: T) => CellSta
     }
   }
 
-  const denominator = applicable - skipped;
-  return {
-    done,
-    missed,
-    skipped,
-    pending,
-    applicable,
-    ratio: denominator === 0 ? 0 : done / denominator,
-  };
+  return summarize({ done, missed, skipped, pending, applicable });
 }

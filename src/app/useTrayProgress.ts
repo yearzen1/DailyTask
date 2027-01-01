@@ -32,7 +32,7 @@ export function useTrayProgress(): void {
     todoStatOf(dueTodosFor(todos, today, settings)),
   );
   const total = progress.applicable - progress.skipped;
-  const done = progress.done;
+  const done = progress.checkedIn;
 
   useEffect(() => {
     void invoke("set_tray_progress", {

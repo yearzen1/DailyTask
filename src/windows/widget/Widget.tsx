@@ -330,7 +330,7 @@ export function Widget() {
     (total, group) => total + group.rows.length,
     0,
   );
-  const completed = data.progress.done;
+  const completed = data.progress.checkedIn;
   const total = data.progress.applicable - data.progress.skipped;
   const percent = Math.round(data.progress.ratio * 100);
   const statusText =
@@ -344,7 +344,7 @@ export function Widget() {
   const detailsLabel = t(detailsOpen ? "common.collapseSection" : "common.expandSection", {
     section: t("widget.breakdown"),
   });
-  const ratio = total === 0 ? 0 : completed / total;
+  const ratio = data.progress.ratio;
 
   const cycle = (row: TodayTask) => {
     void setStatus(

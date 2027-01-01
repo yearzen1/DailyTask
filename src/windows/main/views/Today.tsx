@@ -149,9 +149,9 @@ export default function Today() {
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
       >
         <section className={`${CARD} flex items-center gap-6 px-6 py-4`}>
-        <ProgressRing done={data.progress.done} total={total} />
+        <ProgressRing done={data.progress.checkedIn} total={total} />
         <div className="flex flex-col gap-0.5">
-          <div>{t("today.doneOfTotal", { done: data.progress.done, total })}</div>
+          <div>{t("today.doneOfTotal", { done: data.progress.checkedIn, total })}</div>
           <div className="text-xs text-[var(--color-text-muted)]">
             {t("today.rate", {
               percent: Math.round(data.progress.ratio * 100),

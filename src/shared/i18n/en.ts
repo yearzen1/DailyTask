@@ -22,8 +22,8 @@ export const en: Messages = {
   "tray.quit": "Quit",
 
   "today.title": "Today",
-  "today.doneOfTotal": "{done} / {total} completed",
-  "today.rate": "{percent}% complete · {status}",
+  "today.doneOfTotal": "Checked in: {done} / {total}",
+  "today.rate": "Check-in rate: {percent}% · {status}",
   "today.noTasks": "No tasks today",
   "today.remaining": "{count} left",
   "today.allDone": "All done for today",

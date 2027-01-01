@@ -222,7 +222,7 @@ projectCell(
 
 ```ts
 dayProgress(tasks, checkins, date, settings, today): {
-  done, missed, skipped, applicable, ratio
+  done, missed, skipped, pending, applicable, checkedIn, ratio
 }
 
 combineProgress(progress, { done, total }): DayProgress
@@ -232,7 +232,7 @@ combineProgress(progress, { done, total }): DayProgress
 - 总分母 = 任务分母 + 到期待办行数
 - `skipped` 不进分母
 - 值不是状态；没有判定时写值按 `done` 计算
-- `recorded` 已移除
+- `checkedIn = done + missed`，`ratio` 为打卡率，分母为零时返回 0
 - 待办没有 `skipped` / `missed`：`done` 进分子，未完成进 `pending`；`missed` 仍只统计任务
 - 待办分母按当日列表行数算，当天完成保留的行也计入
 - 没有到期待办时结果与纯任务进度一致

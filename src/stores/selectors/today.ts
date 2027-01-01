@@ -44,6 +44,7 @@ export interface TodayTask {
 }
 
 export interface CategoryStat {
+  /** 任务分组计 ✓ 和 ×，待办分组计已完成。 */
   done: number;
   total: number;
 }
@@ -88,11 +89,8 @@ export interface TodayData {
 }
 
 function statOf(rows: TodayTask[]): CategoryStat {
-  const countable = rows.filter((row) => row.state !== "skipped");
-  return {
-    done: countable.filter((row) => row.state === "done").length,
-    total: countable.length,
-  };
+  const progress = progressOf(rows, (row) => row.state);
+  return { done: progress.checkedIn, total: progress.applicable - progress.skipped };
 }
 
 /** 今日到期待办：逾期在前；当天完成的保留，次日自动移除。 */
@@ -181,7 +179,7 @@ export function buildToday(
       if (row.state === "skipped") continue;
       const stat = byType.get(ancestor.id)!.stat;
       stat.total++;
-      if (row.state === "done") stat.done++;
+      if (row.state === "done" || row.state === "missed") stat.done++;
     }
   }
   const groups = [...byType.values()].filter((group) => included.has(group.type.id));

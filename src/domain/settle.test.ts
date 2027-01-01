@@ -188,6 +188,7 @@ describe("cycle schedules in projection", () => {
 describe("combineProgress", () => {
   const base = {
     done: 1,
+    checkedIn: 1,
     missed: 0,
     skipped: 1,
     pending: 1,
@@ -200,6 +201,7 @@ describe("combineProgress", () => {
 
     expect(combined).toEqual({
       done: 2,
+      checkedIn: 2,
       missed: 0,
       skipped: 1,
       pending: 2,
@@ -210,7 +212,7 @@ describe("combineProgress", () => {
 
   it("keeps missed task-only and returns 0 when the denominator is empty", () => {
     const combined = combineProgress(
-      { done: 0, missed: 0, skipped: 2, pending: 0, applicable: 2, ratio: 0 },
+      { done: 0, checkedIn: 0, missed: 0, skipped: 2, pending: 0, applicable: 2, ratio: 0 },
       { done: 0, total: 0 },
     );
 

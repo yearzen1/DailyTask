@@ -194,8 +194,8 @@ describe("Today due todos", () => {  beforeEach(() => {
 
     const { container } = render(<Today />);
 
-    // 待办计入总完成率，并在汇总区单独显示 x/n。
-    expect(screen.getByText(/已完成 1 \/ 5 项/)).toBeInTheDocument();
+    // 待办计入总打卡率，并在汇总区单独显示 x/n。
+    expect(screen.getByText(/已打卡 1 \/ 5 项/)).toBeInTheDocument();
     expect(screen.getByText("待办")).toBeInTheDocument();
 
     const todoHeader = screen.getByRole("button", {
@@ -338,7 +338,25 @@ describe("Today values", () => {
   it("counts a value-only done cell in the progress total", () => {
     render(<Today />);
 
-    expect(screen.getByText(/已完成 1 \/ 1/)).toBeInTheDocument();
+    expect(screen.getByText(/已打卡 1 \/ 1/)).toBeInTheDocument();
+  });
+
+  it("counts either mark once in the ring and removes it when cleared", () => {
+    useTasksStore.setState({
+      tasks: Array.from({ length: 26 }, (_, i) => ({ ...task(), id: `t${i + 1}` })),
+    });
+    render(<Today />);
+    for (const status of ["missed", "done"] as const) {
+      act(() => useCheckinsStore.setState({
+        byKey: new Map([[checkinKey("t1", TODAY), { ...valueCell(null), status }]]),
+      }));
+      expect(screen.getByRole("img", { name: "今日进度 1 / 26" })).toBeInTheDocument();
+      expect(screen.getByText("已打卡 1 / 26 项")).toBeInTheDocument();
+      expect(screen.getByText("打卡率 4% · 还剩 25 项")).toBeInTheDocument();
+    }
+    act(() => useCheckinsStore.setState({ byKey: new Map() }));
+    expect(screen.getByText("已打卡 0 / 26 项")).toBeInTheDocument();
+    expect(screen.getByText("打卡率 0% · 还剩 26 项")).toBeInTheDocument();
   });
 
   it("wraps a long task name and lets the row grow", () => {

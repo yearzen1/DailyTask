@@ -120,6 +120,16 @@ describe("buildToday", () => {
     expect(data.voluntary.map((row) => row.deadlineDays)).toEqual([3, 0, null]);
   });
 
+  it("counts missed marks in difficulty and type groups without turning them into successes", () => {
+    const marked = new Map(checkins);
+    marked.set(checkinKey("f1", TODAY), checkin("f1", "missed"));
+    const data = buildToday(tasks, marked, { ...DEFAULT_SETTINGS, todaySort: "difficulty" }, [], NOW);
+    expect(data.progress).toMatchObject({ done: 1, missed: 1, checkedIn: 2, pending: 0, ratio: 1 });
+    expect(data.difficultyGroup?.stat).toEqual({ done: 2, total: 2 });
+    expect(data.forcedStat).toEqual({ done: 1, total: 1 });
+    expect(data.groups.find((g) => g.type.id === "forced")?.stat).toEqual({ done: 1, total: 1 });
+  });
+
   it("excludes skipped tasks from the category denominator", () => {
     const data = buildToday(tasks, checkins, DEFAULT_SETTINGS, [], NOW);
 

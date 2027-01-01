@@ -87,6 +87,17 @@ describe("useTrayProgress", () => {
     );
   });
 
+  it("counts a missed mark alongside a successful check-in", () => {
+    useCheckinsStore.setState({
+      byKey: new Map<string, Checkin>([
+        [checkinKey("a", "2026-11-04"), done("a")],
+        [checkinKey("b", "2026-11-04"), { ...done("b"), status: "missed" }],
+      ]),
+    });
+    render(<Probe />);
+    expect(core.invoke).toHaveBeenCalledWith("set_tray_progress", { text: "今日进度 2/3" });
+  });
+
   it("updates the tray label when a check-in lands", async () => {
     render(<Probe />);
     await waitFor(() =>

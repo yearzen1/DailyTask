@@ -23,8 +23,8 @@ export const zhCN = {
   "tray.quit": "退出",
 
   "today.title": "今日",
-  "today.doneOfTotal": "已完成 {done} / {total} 项",
-  "today.rate": "完成率 {percent}% · {status}",
+  "today.doneOfTotal": "已打卡 {done} / {total} 项",
+  "today.rate": "打卡率 {percent}% · {status}",
   "today.noTasks": "今天没有任务",
   "today.remaining": "还剩 {count} 项",
   "today.allDone": "今天已收尾",

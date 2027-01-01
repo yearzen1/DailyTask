@@ -24,7 +24,7 @@ describe("t", () => {
 
   it("interpolates named variables", () => {
     expect(t("today.doneOfTotal", { done: 4, total: 6 })).toBe(
-      "已完成 4 / 6 项",
+      "已打卡 4 / 6 项",
     );
   });
 

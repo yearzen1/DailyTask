@@ -286,8 +286,8 @@ describe("Widget", () => {
     render(<Widget />);
     const summary = screen.getByRole("button", { name: /展开分类进度/ });
     expect(summary).toHaveAttribute("aria-expanded", "false");
-    expect(within(summary).getByText("1 / 5")).toHaveClass("whitespace-nowrap");
-    expect(within(summary).getByText("20%")).toBeVisible();
+    expect(within(summary).getByText("2 / 5")).toHaveClass("whitespace-nowrap");
+    expect(within(summary).getByText("40%")).toBeVisible();
     expect(within(summary).getByText("还剩 3 项")).toBeVisible();
     expect(screen.queryByTitle("待办")).not.toBeInTheDocument();
     fireEvent.click(summary);
@@ -301,17 +301,17 @@ describe("Widget", () => {
     render(<Widget />);
 
     expect(screen.getByText(/今日 · 11\/02/)).toBeInTheDocument();
-    expect(screen.getByText("1 / 5")).toBeInTheDocument();
-    expect(screen.getByText("20%")).toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toBeInTheDocument();
+    expect(screen.getByText("40%")).toBeInTheDocument();
     expect(screen.getByText(/还剩 3 项/)).toBeInTheDocument();
 
     // 两个分组与组内计数。
     expect(screen.getByText("自愿")).toBeInTheDocument();
     expect(screen.getByText("被迫")).toBeInTheDocument();
     expect(screen.getByText("0 / 1")).toBeInTheDocument();
-    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
 
-    // 待办计入总完成率，并在汇总区和组头显示 x/n。
+    // 待办计入总打卡率，并在汇总区和组头显示 x/n。
     fireEvent.click(screen.getByRole("button", { name: /展开分类进度/ }));
     expect(screen.getByTitle("待办").parentElement).toHaveTextContent("0 / 2");
     expect(screen.getByText("0 / 2")).toBeInTheDocument();
