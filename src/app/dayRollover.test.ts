@@ -39,12 +39,12 @@ describe("startDayRollover", () => {
     vi.setSystemTime(new Date(2027, 0, 1, 4, 10, 15));
     stop = startDayRollover();
     vi.setSystemTime(new Date(2027, 0, 1, 4, 29, 52));
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartMinute: 25 } });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 4, dayStartMinute: 25 } });
+    expect(sample()).toBe("2027-01-02");
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 4, dayStartMinute: 30 } });
     expect(sample()).toBe("2027-01-01");
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartMinute: 30 } });
-    expect(sample()).toBe("2026-12-31");
     vi.advanceTimersByTime(8000);
-    expect(sample()).toBe("2027-01-01");
+    expect(sample()).toBe("2027-01-02");
   });
 
   it("keeps the same sample within one logical day", () => {
@@ -58,16 +58,19 @@ describe("startDayRollover", () => {
     expect(sample()).toBe("2026-11-02");
   });
 
-  it("advances after crossing the day start hour", () => {
+  it("advances at noon, stays on the same day at midnight and advances next noon", () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 12 } });
+    vi.setSystemTime(new Date(2027, 0, 1, 11, 59, 59));
     stop = startDayRollover();
-
-    vi.setSystemTime(new Date(2026, 10, 3, 3, 59));
+    expect(sample()).toBe("2027-01-01");
+    vi.advanceTimersByTime(1000);
+    expect(sample()).toBe("2027-01-02");
+    vi.setSystemTime(new Date(2027, 0, 2, 0, 0));
     vi.advanceTimersByTime(30_000);
-    expect(sample()).toBe("2026-11-02");
-
-    vi.setSystemTime(new Date(2026, 10, 3, 4, 0));
+    expect(sample()).toBe("2027-01-02");
+    vi.setSystemTime(new Date(2027, 0, 2, 12, 0));
     vi.advanceTimersByTime(30_000);
-    expect(sample()).toBe("2026-11-03");
+    expect(sample()).toBe("2027-01-03");
   });
 
   it("re-syncs as soon as the window regains focus", () => {

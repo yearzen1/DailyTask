@@ -150,7 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: "system",
   gridZoom: 32,
   autoSettleMissed: true,
-  dayStartHour: 4,
+  dayStartHour: 0,
   dayStartMinute: 0,
   alwaysOnTop: true,
   autoLaunch: false,

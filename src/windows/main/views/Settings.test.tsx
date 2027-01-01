@@ -170,16 +170,25 @@ describe("Settings", () => {
     expect(hours.options).toHaveLength(24);
     expect(minutes.options).toHaveLength(60);
     expect(minutes.value).toBe("0");
+    update.mockImplementationOnce(async (patch) => {
+      useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, ...patch } });
+    });
     fireEvent.change(hours, { target: { value: "23" } });
     fireEvent.change(minutes, { target: { value: "59" } });
     expect(update).toHaveBeenCalledWith({ dayStartHour: 23 });
-    expect(update).toHaveBeenCalledWith({ dayStartMinute: 59 });
+    expect(update).toHaveBeenCalledWith({ dayStartHour: 23, dayStartMinute: 59 });
   });
 
-  it("explains which date starts at the selected evening time", () => {
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 23 } });
+  it.each([4, 12, 23])("explains the rollover at %i:00", (dayStartHour) => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dayStartHour } });
     render(<Settings />);
-    expect(screen.getByText("每天 23:00 起算明天")).toBeInTheDocument();
+    expect(screen.getByText("每日换日时间")).toBeInTheDocument();
+    expect(screen.getByText(`每天 ${String(dayStartHour).padStart(2, "0")}:00 起算明天`)).toBeInTheDocument();
+  });
+
+  it("explains midnight rollover", () => {
+    render(<Settings />);
+    expect(screen.getByText("每天 00:00 换日，与系统日期一致")).toBeInTheDocument();
   });
 
   it("toggles the widget pin", () => {

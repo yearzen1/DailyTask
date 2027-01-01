@@ -10,16 +10,12 @@ import {
 } from "./date";
 
 describe("logicalToday", () => {
-  it.each([[0, 0], [0, 1], [4, 30], [12, 0]])(
-    "switches at local %i:%i across the year boundary",
-    (dayStartHour, dayStartMinute) => {
-      const start = { dayStartHour, dayStartMinute };
-      const boundary = new Date(2027, 0, 1, dayStartHour, dayStartMinute);
-      expect(logicalToday(new Date(+boundary - 1), start)).toBe("2026-12-31");
-      expect(logicalToday(boundary, start)).toBe("2027-01-01");
-    },
-  );
-  it.each([[12, 1], [23, 0], [23, 59]])(
+  it("uses calendar dates at midnight", () => {
+    const start = { dayStartHour: 0, dayStartMinute: 0 };
+    expect(logicalToday(new Date(2026, 11, 31, 23, 59), start)).toBe("2026-12-31");
+    expect(logicalToday(new Date(2027, 0, 1), start)).toBe("2027-01-01");
+  });
+  it.each([[0, 1], [4, 30], [12, 0], [12, 1], [23, 0], [23, 59]])(
     "starts tomorrow at %i:%i and keeps it through midnight",
     (dayStartHour, dayStartMinute) => {
       const start = { dayStartHour, dayStartMinute };
@@ -30,16 +26,16 @@ describe("logicalToday", () => {
     },
   );
 
-  it("treats 03:59 as the previous day when dayStartHour is 4", () => {
+  it("keeps the calendar date at 03:59 when rollover is 04:00", () => {
     const now = new Date(2026, 10, 2, 3, 59, 0);
 
-    expect(logicalToday(now, { dayStartHour: 4, dayStartMinute: 0 })).toBe("2026-11-01");
+    expect(logicalToday(now, { dayStartHour: 4, dayStartMinute: 0 })).toBe("2026-11-02");
   });
 
   it("treats 04:00 as the new day", () => {
     const now = new Date(2026, 10, 2, 4, 0, 0);
 
-    expect(logicalToday(now, { dayStartHour: 4, dayStartMinute: 0 })).toBe("2026-11-02");
+    expect(logicalToday(now, { dayStartHour: 4, dayStartMinute: 0 })).toBe("2026-11-03");
   });
 
   it("handles dayStartHour = 0", () => {

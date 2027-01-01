@@ -28,6 +28,13 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
   const gridZoom = raw.gridZoom;
   const dayStartHour = raw.dayStartHour;
   const dayStartMinute = raw.dayStartMinute;
+  const validMinute =
+    typeof dayStartMinute === "number" &&
+    Number.isInteger(dayStartMinute) &&
+    dayStartMinute >= 0 &&
+    dayStartMinute < 60;
+  // v0.1.37–38 只改分钟时没有写入当时默认的小时 04。
+  const legacyMinuteOnly = dayStartHour === undefined && validMinute;
 
   return {
     todaySort: raw.todaySort === "difficulty" ? "difficulty" : "type",
@@ -58,14 +65,8 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
       dayStartHour >= 0 &&
       dayStartHour <= 23
         ? dayStartHour
-        : DEFAULT_SETTINGS.dayStartHour,
-    dayStartMinute:
-      typeof dayStartMinute === "number" &&
-      Number.isInteger(dayStartMinute) &&
-      dayStartMinute >= 0 &&
-      dayStartMinute < 60
-        ? dayStartMinute
-        : DEFAULT_SETTINGS.dayStartMinute,
+        : legacyMinuteOnly ? 4 : DEFAULT_SETTINGS.dayStartHour,
+    dayStartMinute: validMinute ? dayStartMinute : DEFAULT_SETTINGS.dayStartMinute,
     alwaysOnTop:
       typeof raw.alwaysOnTop === "boolean"
         ? raw.alwaysOnTop

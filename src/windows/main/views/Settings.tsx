@@ -363,7 +363,11 @@ export default function Settings() {
                           aria-describedby={dayStartHintId}
                           value={settings[key]}
                           onChange={(event) => {
-                            void update({ [key]: Number(event.target.value) }).catch((error: unknown) => {
+                            const value = Number(event.target.value);
+                            const patch = key === "dayStartMinute"
+                              ? { dayStartHour: settings.dayStartHour, dayStartMinute: value }
+                              : { dayStartHour: value };
+                            void update(patch).catch((error: unknown) => {
                               console.error("[settings] 保存起始时间失败", error);
                             });
                           }}

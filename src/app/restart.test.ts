@@ -68,11 +68,11 @@ describe("restart persistence", () => {
       }
       const recent = await loadAppData(db, new Date(2026, 10, 2, 3));
       expect(recent.checkins.map((row) => row.date).sort()).toEqual([
-        "2026-10-31", "2026-11-01", "2026-11-02",
+        "2026-11-01", "2026-11-02",
       ]);
-      expect(recent.historyBefore).toBe("2026-10-31");
+      expect(recent.historyBefore).toBe("2026-11-01");
       const older = await listCheckinsBefore(db, recent.historyBefore!);
-      expect(older.map((row) => row.date)).toEqual(["2020-01-01"]);
+      expect(older.map((row) => row.date).sort()).toEqual(["2020-01-01", "2026-10-31"]);
       const all = (await loadAppData(db)).checkins;
       expect(all).toHaveLength(4);
       expect([...older, ...recent.checkins]).toEqual(expect.arrayContaining(all));

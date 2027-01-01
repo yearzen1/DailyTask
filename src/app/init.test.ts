@@ -35,7 +35,7 @@ describe("loadAppData", () => {
     );
     expect(firstSeen.indexOf("checkins")).toBeLessThan(firstSeen.indexOf("todos"));
     expect(data).toEqual({
-      settings: expect.objectContaining({ dayStartHour: 4 }),
+      settings: expect.objectContaining({ dayStartHour: 0, dayStartMinute: 0 }),
       tasks: [],
       taskTypes: [],
       checkins: [],

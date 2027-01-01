@@ -28,19 +28,16 @@ export function isDateString(value: string): boolean {
 
 export type DayStart = Pick<Settings, "dayStartHour" | "dayStartMinute">;
 
-/** 正午及以前是当天的开始，下午和晚上是次日的开始。 */
+/** 午夜跟随自然日，其余时间到点进入明天。 */
 export function startsTomorrow(start: DayStart): boolean {
-  return start.dayStartHour * 60 + start.dayStartMinute > 12 * 60;
+  return start.dayStartHour !== 0 || start.dayStartMinute !== 0;
 }
 
 /** 按本地钟表时间比较，避免夏令时改变一天的实际时长。 */
 export function logicalToday(now: Date, start: DayStart): string {
   const minute = now.getHours() * 60 + now.getMinutes();
   const reached = minute >= start.dayStartHour * 60 + start.dayStartMinute;
-  if (startsTomorrow(start)) {
-    return formatDate(reached ? addDaysFns(now, 1) : now);
-  }
-  return formatDate(reached ? now : addDaysFns(now, -1));
+  return formatDate(startsTomorrow(start) && reached ? addDaysFns(now, 1) : now);
 }
 
 export function addDays(date: string, days: number): string {

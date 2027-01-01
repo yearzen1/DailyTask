@@ -14,6 +14,10 @@ const noopDb: SqlDatabase = {
 };
 
 describe("sanitizeSettings", () => {
+  it("distinguishes a legacy minute-only setting from an explicit 00:30", () => {
+    expect(sanitizeSettings({ dayStartMinute: 30 }).dayStartHour).toBe(4);
+    expect(sanitizeSettings({ dayStartHour: 0, dayStartMinute: 30 }).dayStartHour).toBe(0);
+  });
   it("preserves legacy hours and accepts only whole minutes from 0 to 59", () => {
     expect(sanitizeSettings({ dayStartHour: 21 })).toMatchObject({
       dayStartHour: 21, dayStartMinute: 0,
