@@ -74,6 +74,28 @@ describe("Today due todos", () => {  beforeEach(() => {
     expect(container.querySelector("[data-status]")).toHaveTextContent("引体向上");
   });
 
+  it("shows difficulty totals and collapses each level independently", () => {
+    useTasksStore.setState({ tasks: [task(), { ...task(), id: "t2", name: "跑步" }] });
+    useSettingsStore.setState({ settings: {
+      ...DEFAULT_SETTINGS, todaySort: "difficulty", difficultyLevels: { t2: 5 },
+    } });
+    useCheckinsStore.setState({
+      byKey: new Map([[checkinKey("t1", TODAY), { ...valueCell(null), status: "missed" }]]),
+    });
+    render(<Today />);
+    expect(screen.getAllByText("一般")).toHaveLength(2);
+    expect(screen.getAllByText("非常困难")).toHaveLength(2);
+    expect(screen.queryByText("简单")).not.toBeInTheDocument();
+    expect(screen.queryByText("自愿")).not.toBeInTheDocument();
+    const normal = screen.getByRole("button", { name: "折叠一般" });
+    expect(normal).toHaveTextContent("1 / 1");
+    fireEvent.click(normal);
+    expect(screen.queryByText("引体向上")).not.toBeInTheDocument();
+    expect(screen.getByText("跑步")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "展开一般" }));
+    expect(screen.getByText("引体向上")).toBeVisible();
+  });
+
   it("uses the same switch for due todos even without daily tasks", () => {
     const settings = { ...DEFAULT_SETTINGS, todoDifficultyOrder: ["以后再说", "买猫粮", "交房租"] };
     useSettingsStore.setState({ settings: { ...settings, todaySort: "difficulty" } });

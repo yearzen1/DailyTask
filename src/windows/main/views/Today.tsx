@@ -22,7 +22,7 @@ import { Chip } from "../../../ui/Chip";
 import { CopyToast } from "../../../ui/CopyToast";
 import { MenuHeading, MenuItem, MenuSurface } from "../../../ui/MenuSurface";
 import { ProgressRing } from "../../../ui/ProgressRing";
-import { typeColorVar, typeDisplayName } from "../../../ui/taskType";
+import { todaySections } from "../../todaySections";
 import { useCopyFeedback } from "../../../ui/useCopyFeedback";
 import { useT } from "../../../ui/useT";
 import { isPanelScroll } from "../../../ui/useViewportPanel";
@@ -45,6 +45,7 @@ export default function Today() {
   const setValue = useCheckinsStore((state) => state.setValue);
   const setTodoDone = useTodosStore((state) => state.setDone);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const sections = todaySections(data, t, collapsed);
   const [menu, setMenu] = useState<TodayMenu | null>(null);
   const { message: copyMessage, error: copyError, copy } = useCopyFeedback();
   const dueTodosCollapsed = collapsed.has("__todos");
@@ -148,7 +149,7 @@ export default function Today() {
         data-today-scroll
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
       >
-        <section className={`${CARD} flex items-center gap-6 px-6 py-4`}>
+        <section className={`${CARD} flex flex-wrap items-center gap-6 px-6 py-4`}>
         <ProgressRing done={data.progress.checkedIn} total={total} />
         <div className="flex flex-col gap-0.5">
           <div>{t("today.doneOfTotal", { done: data.progress.checkedIn, total })}</div>
@@ -160,12 +161,12 @@ export default function Today() {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-6">
-          {data.typeStats.map((item) => (
+          {sections.filter(({ group }) => group.depth === 0).map(({ id, title, color, group }) => (
             <SplitStat
-              key={item.type.id}
-              label={typeDisplayName(item.type, t)}
-              color={typeColorVar(item.type)}
-              stat={item.stat}
+              key={id}
+              label={title}
+              color={color}
+              stat={group.stat}
             />
           ))}
           {data.todoStat.total > 0 ? (
@@ -179,27 +180,12 @@ export default function Today() {
       </section>
 
       <section className={`${CARD} p-2`}>
-        {data.difficultyGroup ? (
-          <TaskGroup
-            group={data.difficultyGroup}
-            title={t("sort.difficulty")}
-            color="var(--color-green-solid)"
-            cycleDay={null}
-            open={!collapsed.has("sort:difficulty")}
-            hidden={false}
-            onToggle={() => toggleSection("sort:difficulty")}
-            onToggleRow={toggle}
-            onSkip={toggleSkip}
-            onValue={saveValue}
-            onMenu={(row, event) => openMenu("task", row.task.name, event)}
-          />
-        ) : data.groups.length === 0 ? (
+        {sections.length === 0 ? (
           <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">
             {t("today.empty")}
           </p>
         ) : (
-          data.groups.map((group) => {
-            const cycle = group.type.cycle;
+          sections.map(({ id, group, title, color, hidden, cycle }) => {
             const version = cycle ? cycleVersionAt(cycle, data.today) : null;
             const cycleDay =
               cycle && version
@@ -210,16 +196,14 @@ export default function Today() {
                 : null;
             return (
             <TaskGroup
-              key={group.type.id}
+              key={id}
               group={group}
-              title={typeDisplayName(group.type, t)}
-              color={typeColorVar(group.type)}
+              title={title}
+              color={color}
               cycleDay={cycleDay}
-              open={!collapsed.has(group.type.id)}
-              hidden={group.path
-                .slice(0, -1)
-                .some((ancestor) => collapsed.has(ancestor.id))}
-              onToggle={() => toggleSection(group.type.id)}
+              open={!collapsed.has(id)}
+              hidden={hidden}
+              onToggle={() => toggleSection(id)}
               onToggleRow={toggle}
               onSkip={toggleSkip}
               onValue={saveValue}

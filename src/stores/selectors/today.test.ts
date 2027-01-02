@@ -125,9 +125,22 @@ describe("buildToday", () => {
     marked.set(checkinKey("f1", TODAY), checkin("f1", "missed"));
     const data = buildToday(tasks, marked, { ...DEFAULT_SETTINGS, todaySort: "difficulty" }, [], NOW);
     expect(data.progress).toMatchObject({ done: 1, missed: 1, checkedIn: 2, pending: 0, ratio: 1 });
-    expect(data.difficultyGroup?.stat).toEqual({ done: 2, total: 2 });
+    expect(data.difficultyGroups?.[0].stat).toEqual({ done: 2, total: 2 });
     expect(data.forcedStat).toEqual({ done: 1, total: 1 });
     expect(data.groups.find((g) => g.type.id === "forced")?.stat).toEqual({ done: 1, total: 1 });
+  });
+
+  it("groups by ascending difficulty, defaulting to normal and preserving manual order", () => {
+    const data = buildToday(tasks, checkins, {
+      ...DEFAULT_SETTINGS, todaySort: "difficulty",
+      difficultyOrder: ["v1", "v2"], difficultyLevels: { f1: 1, old: 5 },
+    }, [], NOW);
+    expect(data.difficultyGroups?.map(({ level, rows, stat }) => [
+      level, rows.map((row) => row.task.id), stat,
+    ])).toEqual([
+      [1, ["f1"], { done: 0, total: 1 }],
+      [3, ["v1", "v2"], { done: 1, total: 1 }],
+    ]);
   });
 
   it("excludes skipped tasks from the category denominator", () => {

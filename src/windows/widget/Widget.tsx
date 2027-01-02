@@ -29,7 +29,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { TaskSort } from "../TaskSort";
 import { useTodosStore } from "../../stores/todosStore";
 import { CopyToast } from "../../ui/CopyToast";
-import { typeColorVar, typeDisplayName } from "../../ui/taskType";
+import { todaySections } from "../todaySections";
 import { applyTheme } from "../../ui/theme";
 import { useCopyFeedback } from "../../ui/useCopyFeedback";
 import { useT } from "../../ui/useT";
@@ -326,10 +326,8 @@ export function Widget() {
     );
   };
 
-  const rowCount = data.groups.reduce(
-    (total, group) => total + group.rows.length,
-    0,
-  );
+  const sections = todaySections(data, t, collapsedGroups);
+  const rowCount = sections.reduce((count, { group }) => count + group.rows.length, 0);
   const completed = data.progress.checkedIn;
   const total = data.progress.applicable - data.progress.skipped;
   const percent = Math.round(data.progress.ratio * 100);
@@ -340,7 +338,7 @@ export function Widget() {
         ? t("today.remaining", { count: data.progress.pending })
         : t("today.allDone");
   const { dueTodos } = data;
-  const hasDetails = data.typeStats.length > 0 || data.todoStat.total > 0;
+  const hasDetails = sections.length > 0 || data.todoStat.total > 0;
   const detailsLabel = t(detailsOpen ? "common.collapseSection" : "common.expandSection", {
     section: t("widget.breakdown"),
   });
@@ -577,12 +575,12 @@ export function Widget() {
             </div>
             {hasDetails && detailsOpen && (
               <div className="widget-scroll mt-1 grid max-h-28 grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] gap-1 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text-secondary)]">
-                {data.typeStats.map((item) => (
+                {sections.filter(({ group }) => group.depth === 0).map(({ id, title, color, group }) => (
                   <CategoryCount
-                    key={item.type.id}
-                    label={typeDisplayName(item.type, t)}
-                    color={typeColorVar(item.type)}
-                    stat={item.stat}
+                    key={id}
+                    label={title}
+                    color={color}
+                    stat={group.stat}
                   />
                 ))}
                 {data.todoStat.total > 0 ? (
@@ -602,32 +600,20 @@ export function Widget() {
             onPointerLeave={cancelPrewarm}
             className="widget-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5"
           >
-            {data.difficultyGroup ? (
-              data.difficultyGroup.rows.map((row) => (
-                <WidgetTaskRow
-                  key={row.task.id}
-                  row={row}
-                  onCycle={() => cycle(row)}
-                  onValue={(value) => saveValue(row, value)}
-                  onMenu={(event) => openTaskMenu(row, event)}
-                />
-              ))
-            ) : rowCount === 0 ? (
+            {rowCount === 0 ? (
               <p className="m-0 py-2 text-center text-[11px] text-[var(--color-text-muted)]">
                 {t("today.empty")}
               </p>
             ) : (
-              data.groups.map((group) => (
+              sections.map(({ id, title, color, group, hidden }) => (
                 <WidgetTaskGroup
-                  key={group.type.id}
+                  key={id}
                   group={group}
-                  title={typeDisplayName(group.type, t)}
-                  color={typeColorVar(group.type)}
-                  open={!collapsedGroups.has(group.type.id)}
-                  hidden={group.path
-                    .slice(0, -1)
-                    .some((ancestor) => collapsedGroups.has(ancestor.id))}
-                  onToggle={() => toggleGroup(group.type.id)}
+                  title={title}
+                  color={color}
+                  open={!collapsedGroups.has(id)}
+                  hidden={hidden}
+                  onToggle={() => toggleGroup(id)}
                   onCycle={cycle}
                   onValue={saveValue}
                   onMenu={openTaskMenu}
@@ -943,7 +929,7 @@ function WidgetTaskGroup({
   onValue,
   onMenu,
 }: {
-  group: TodayTypeGroup;
+  group: Pick<TodayTypeGroup, "rows" | "stat" | "depth">;
   title: string;
   color: string;
   open: boolean;

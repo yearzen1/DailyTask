@@ -268,6 +268,24 @@ describe("Widget", () => {
     }
   });
 
+  it("shows collapsible difficulty groups and matching widget totals", () => {
+    useSettingsStore.setState({ settings: {
+      ...DEFAULT_SETTINGS, widgetSort: "difficulty", difficultyLevels: { t2: 2, t4: 2 },
+    } });
+    render(<Widget />);
+    const easy = screen.getByRole("button", { name: "折叠简单" });
+    expect(easy).toHaveTextContent("2 / 2");
+    expect(screen.getByRole("button", { name: "折叠一般" })).toHaveTextContent("0 / 1");
+    fireEvent.click(easy);
+    expect(screen.queryByText("交周报")).not.toBeInTheDocument();
+    expect(screen.getByText("跑步")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /展开分类进度/ }));
+    expect(screen.getByTitle("简单").parentElement).toHaveTextContent("2 / 2");
+    expect(screen.queryByTitle("被迫")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "展开简单" }));
+    expect(screen.getByText("交周报")).toBeVisible();
+  });
+
   it("uses widget mode to rank due todos separately from tasks", () => {
     const settings = { ...DEFAULT_SETTINGS, todoDifficultyOrder: ["买猫粮", "交房租"] };
     useSettingsStore.setState({ settings: { ...settings, widgetSort: "difficulty" } });

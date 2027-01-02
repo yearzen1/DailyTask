@@ -8,7 +8,7 @@ import {
   currentInterval,
 } from "../../domain/applicability";
 import { buildCycleIndex } from "../../domain/cycle";
-import { byDifficulty } from "../../domain/difficulty";
+import { byDifficulty, levelOf } from "../../domain/difficulty";
 import { diffDays, logicalToday } from "../../domain/date";
 import { checkinKey } from "../../domain/keys";
 import {
@@ -68,8 +68,12 @@ export interface DueTodoItem {
   overdueDays: number;
 }
 
+interface DifficultyGroup extends Pick<TodayTypeGroup, "rows" | "stat" | "depth"> {
+  level: number;
+}
+
 export interface TodayData {
-  difficultyGroup: Pick<TodayTypeGroup, "rows" | "stat" | "depth"> | null;
+  difficultyGroups: DifficultyGroup[] | null;
   today: string;
   dateLabel: string;
   /** 兼容旧视图：两个内置根类型下的全部任务。 */
@@ -91,6 +95,20 @@ export interface TodayData {
 function statOf(rows: TodayTask[]): CategoryStat {
   const progress = progressOf(rows, (row) => row.state);
   return { done: progress.checkedIn, total: progress.applicable - progress.skipped };
+}
+
+function groupByDifficulty(rows: TodayTask[], settings: Settings): DifficultyGroup[] {
+  const ranked = byDifficulty(rows, settings.difficultyOrder, (row) => row.task, settings.difficultyLevels);
+  const buckets = new Map<number, TodayTask[]>();
+  for (const row of ranked) {
+    const level = levelOf(settings.difficultyLevels, row.task.id);
+    const bucket = buckets.get(level);
+    if (bucket) bucket.push(row);
+    else buckets.set(level, [row]);
+  }
+  return Array.from(buckets, ([level, items]) => ({
+    level, rows: items, stat: statOf(items), depth: 0,
+  }));
 }
 
 /** 今日到期待办：逾期在前；当天完成的保留，次日自动移除。 */
@@ -193,11 +211,7 @@ export function buildToday(
   const todoStat = todoStatOf(dueTodos);
 
   return {
-    difficultyGroup: sort === "difficulty" && rows.length > 0 ? {
-      rows: byDifficulty(rows, settings.difficultyOrder, (row) => row.task, settings.difficultyLevels),
-      stat: statOf(rows),
-      depth: 0,
-    } : null,
+    difficultyGroups: sort === "difficulty" ? groupByDifficulty(rows, settings) : null,
     today,
     dateLabel: format(parseISO(today), "MM/dd EEEE", {
       locale: dateLocale(settings.language),
